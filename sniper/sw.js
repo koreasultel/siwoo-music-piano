@@ -1,8 +1,12 @@
-const CACHE_NAME = 'siwoo-sniper-hunt-v1';
+const CACHE_NAME = 'siwoo-sniper-hunt-v2';
 const ASSETS = [
   './',
   './index.html',
   './world_3d.js',
+  './pbr_textures.js',
+  './shaders_env.js',
+  './animals_3d.js',
+  './weapons_3d.js',
   './game_core.js',
   './audio_sfx.js',
   './remote_sync.js',

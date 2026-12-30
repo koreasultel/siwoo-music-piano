@@ -168,6 +168,7 @@ export class SniperGameCore {
     this.breathEnergy = 1.0; // 0..1
     this.windX = 0.8;
     this.swayTime = 0;
+    this.visionMode = 'normal'; // 'normal' | 'nvg' | 'flir'
     this.rangeInfo = { distance: 65, targetAnimal: null, hitZone: null };
     this.lastHitPopup = null;
 
@@ -213,10 +214,39 @@ export class SniperGameCore {
     return levels[this.zoomIdx % levels.length];
   }
 
+  _resolveDefaultVisionMode() {
+    const w = this.getWeapon();
+    if (w.thermal) return 'flir';
+    if (this.stage && this.stage.nightVision) return 'nvg';
+    return 'normal';
+  }
+
+  toggleVisionMode() {
+    const w = this.getWeapon();
+    if (!this.stage.nightVision && !w.thermal) return this.visionMode;
+    if (this.stage.nightVision) {
+      this.visionMode = this.visionMode === 'flir' ? 'nvg' : 'flir';
+    } else {
+      this.visionMode = this.visionMode === 'flir' ? 'normal' : 'flir';
+    }
+    this.world.setVisionMode(this.visionMode);
+    this.audio.playClick(this.visionMode === 'flir' ? 1180 : 860, 0.09);
+    this._emitHud();
+    return this.visionMode;
+  }
+
+  setVisionMode(mode) {
+    this.visionMode = mode === 'flir' ? 'flir' : mode === 'nvg' ? 'nvg' : 'normal';
+    this.world.setVisionMode(this.visionMode);
+    this._emitHud();
+    return this.visionMode;
+  }
+
   _applyEquipmentToWorld() {
     const w = this.getWeapon();
     this.zoomLevels = this.getZoomLevels();
-    this.world.setWeaponVisual(w.id, w.thermal);
+    this.visionMode = this._resolveDefaultVisionMode();
+    this.world.setWeaponVisual(w.id, this.visionMode);
     this.world.setPerformanceMode(!!this.save.tvPerfMode);
   }
 
@@ -230,8 +260,8 @@ export class SniperGameCore {
   selectStage(index) {
     this.stageIndex = ((index % STAGE_CONFIGS.length) + STAGE_CONFIGS.length) % STAGE_CONFIGS.length;
     this.stage = STAGE_CONFIGS[this.stageIndex];
-    const w = this.getWeapon();
-    this.world.loadStage(this.stage.id, w.thermal);
+    this.visionMode = this._resolveDefaultVisionMode();
+    this.world.loadStage(this.stage.id, this.visionMode);
     this.world.spawnWave(this.stage.animals, 4);
     if (this.cb.onStagePreview) this.cb.onStagePreview(this.stage, this.stageIndex);
   }
@@ -265,8 +295,9 @@ export class SniperGameCore {
     const dir = Math.random() < 0.5 ? -1 : 1;
     this.windX = Number((dir * (wMin + Math.random() * (wMax - wMin))).toFixed(1));
 
-    this.world.loadStage(this.stage.id, w.thermal);
-    this.world.setWeaponVisual(w.id, w.thermal);
+    this.visionMode = this._resolveDefaultVisionMode();
+    this.world.loadStage(this.stage.id, this.visionMode);
+    this.world.setWeaponVisual(w.id, this.visionMode);
     this.world.setRifleVisible(true);
     this.world.targetFov = 58;
     // Guarantee iconic species in first wave (especially deer in forest, golden_deer in night!)
@@ -590,8 +621,10 @@ export class SniperGameCore {
       stageId: this.stage.id,
       stageIndex: this.stageIndex,
       stageName: this.stage.name,
-      nightVision: this.stage.nightVision || w.thermal,
-      thermal: w.thermal,
+      nightVision: this.visionMode === 'nvg' || this.visionMode === 'flir',
+      thermal: this.visionMode === 'flir',
+      visionMode: this.visionMode,
+      canToggleThermal: !!(this.stage.nightVision || w.thermal),
       score: this.score,
       coins: this.save.coins,
       huntedCount: this.huntedCount,
