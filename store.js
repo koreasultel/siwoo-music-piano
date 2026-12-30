@@ -223,6 +223,8 @@
       settings: {
         difficulty: 'normal',
         customHitSfx: true,
+        haptics: true,
+        clickLevel: 'strong', // 'strong' | 'normal' | 'off'
         solfege: true,
         waitMode: true,
         pianoSpeed: 0.85,

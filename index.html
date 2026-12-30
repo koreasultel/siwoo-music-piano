@@ -1113,6 +1113,10 @@
             <button class="diff-btn" data-diff="hard">어려움 · ❤️2</button>
             <button class="mp3-quick-btn" id="btnQuickMySongs">🎧 내 노래 (MP3/M4A)</button>
           </div>
+          <div class="diff-row" style="gap:6px;">
+            <button class="toggle-chip on" id="btnHomeHaptic">📳 진동 ON</button>
+            <button class="toggle-chip on" id="btnHomeClick">🥁 타건 클릭: 강함</button>
+          </div>
         </div>
 
         <!-- 5 Genre Filter Tabs -->
@@ -1268,6 +1272,10 @@
     <div class="modal-card">
       <div style="font-size:20px;font-weight:900;">⏸ 일시정지</div>
       <div style="font-size:12.5px;color:#94a3b8;" id="pauseSongName">곡 제목</div>
+      <div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:2px 0;">
+        <button class="toggle-chip on" id="btnPauseHaptic">📳 진동 ON</button>
+        <button class="toggle-chip on" id="btnPauseClick">🥁 타건 클릭: 강함</button>
+      </div>
       <button class="btn-primary" id="btnResume">▶ 계속 연주하기</button>
       <button class="btn-secondary" id="btnRestart">🔄 처음부터 다시</button>
       <button class="btn-secondary" id="btnFinishEarly">🏁 지금까지 기록으로 마치기</button>
@@ -1349,6 +1357,7 @@
   const audio = new window.PianoAudioEngine();
   audio.setTimbre(store.state.equippedTimbre);
   audio.setMuted(store.state.settings.muted);
+  audio.setClickLevel(store.state.settings.clickLevel || 'strong');
 
   const builtInSongs = window.BUILTIN_SONGS || [];
   let customSongs = []; // Loaded from IndexedDB
@@ -2056,11 +2065,67 @@
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
 
+  /* ---------------- Tactile Controls (Haptic + Key Click Level) ---------------- */
+  const CLICK_CYCLE = ['strong', 'normal', 'off'];
+  const CLICK_LABELS = { strong: '강함', normal: '보통', off: '끄기' };
+
+  function syncTactileButtons() {
+    const hapOn = store.state.settings.haptics !== false;
+    const clickLvl = store.state.settings.clickLevel || 'strong';
+    audio.setClickLevel(clickLvl);
+
+    ['btnHomeHaptic', 'btnPauseHaptic'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.classList.toggle('on', hapOn);
+      el.textContent = hapOn ? '📳 진동 ON' : '📳 진동 OFF';
+    });
+
+    ['btnHomeClick', 'btnPauseClick'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.classList.toggle('on', clickLvl !== 'off');
+      el.textContent = `🥁 타건 클릭: ${CLICK_LABELS[clickLvl] || '강함'}`;
+    });
+  }
+
+  function toggleHaptics() {
+    audio.unlock();
+    store.state.settings.haptics = store.state.settings.haptics === false;
+    store.save();
+    syncTactileButtons();
+    if (store.state.settings.haptics && navigator.vibrate) {
+      try { navigator.vibrate(14); } catch (_) {}
+    }
+    showToast(store.state.settings.haptics ? '모바일 진동 햅틱 ON' : '모바일 진동 햅틱 OFF');
+  }
+
+  function cycleClickLevel() {
+    audio.unlock();
+    const cur = store.state.settings.clickLevel || 'strong';
+    const next = CLICK_CYCLE[(CLICK_CYCLE.indexOf(cur) + 1) % CLICK_CYCLE.length];
+    store.state.settings.clickLevel = next;
+    store.save();
+    syncTactileButtons();
+    if (next !== 'off') audio.playTactileHitLayer('perfect', 1, 12, false);
+    showToast(`타건 클릭음: ${CLICK_LABELS[next]}`);
+  }
+
+  ['btnHomeHaptic', 'btnPauseHaptic'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('click', toggleHaptics);
+  });
+  ['btnHomeClick', 'btnPauseClick'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('click', cycleClickLevel);
+  });
+
   /* ---------------- Initial Boot ---------------- */
   async function boot() {
     applyThemeToUi();
     syncDifficultyButtons();
     syncCustomSfxButton();
+    syncTactileButtons();
     refreshHeaderStats();
     await loadCustomSongsFromDB();
     renderSongList();

@@ -72,9 +72,12 @@
       this.followHits = 0;
       this.followTotal = 0;
 
-      // Free-play upward ribbons + recording
+      // Free-play upward ribbons + tactile spring physics + light pillars + shockwaves
       this.freeRibbons = [];
       this.particles = [];
+      this.keyRipples = [];
+      this.keySpring = new Map(); // midi -> { pos, vel, pillar }
+      this.canvasRect = { left: 0, top: 0, width: 390, height: 600 };
       this.isRecording = false;
       this.recordStartTs = 0;
       this.recordedEvents = []; // [{ midi, start, duration }]
@@ -99,6 +102,25 @@
       this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
       this._buildKeyboardGeometry();
+      this.canvasRect = this.canvas.getBoundingClientRect();
+    }
+
+    _vibrate(pattern) {
+      if (!this.store || !this.store.state || !this.store.state.settings || this.store.state.settings.haptics === false) {
+        return;
+      }
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        try { navigator.vibrate(pattern); } catch (_) {}
+      }
+    }
+
+    _getKeySpring(midi) {
+      let s = this.keySpring.get(midi);
+      if (!s) {
+        s = { pos: 0, vel: 0, pillar: 0 };
+        this.keySpring.set(midi, s);
+      }
+      return s;
     }
 
     _buildKeyboardGeometry() {
@@ -162,7 +184,7 @@
     }
 
     _hitTestKey(clientX, clientY) {
-      const rect = this.canvas.getBoundingClientRect();
+      const rect = this.canvasRect || this.canvas.getBoundingClientRect();
       const x = clientX - rect.left;
       const y = clientY - rect.top;
       if (y < this.keyboardTopY - 14) return null;
@@ -346,7 +368,18 @@
       if (this.pressedMidis.has(midi) && !isReplay) return;
       this.pressedMidis.add(midi);
 
-      const voice = this.audio.playNote(midi, 0.88, 0.9, true);
+      // Physical deep spring plunge + upward light pillar + 8ms haptic + tactile hammer click!
+      const sp = this._getKeySpring(midi);
+      sp.pos = 1.04;
+      sp.vel = 11.5;
+      sp.pillar = 1.0;
+
+      if (!isReplay) {
+        this._vibrate(8);
+        this.audio.playTactileHitLayer('perfect', midi % 4, 1, false);
+      }
+
+      const voice = this.audio.playNote(midi, 0.92, 0.9, true);
       if (this.activeVoices.has(midi)) {
         this.activeVoices.get(midi).release(0.08);
       }
@@ -354,7 +387,15 @@
 
       const key = this.keyByMidi.get(midi);
       if (key) {
-        this._spawnKeySparks(key.cx, this.keyboardTopY, key.isBlack ? '#e879f9' : '#38bdf8');
+        const col = key.isBlack ? '#e879f9' : '#38bdf8';
+        this._spawnKeySparks(key.cx, this.keyboardTopY, col);
+        this.keyRipples.push({
+          x: key.cx,
+          y: this.keyboardTopY,
+          color: col,
+          life: 0.30,
+          maxLife: 0.30
+        });
         // Add upward glowing ribbon in Free mode (or replay)
         if (this.subMode === 'free' || isReplay) {
           this.freeRibbons.push({
@@ -364,7 +405,7 @@
             yBottom: this.keyboardTopY,
             yTop: this.keyboardTopY - 8,
             holding: true,
-            color: key.isBlack ? '#e879f9' : '#38bdf8'
+            color: col
           });
         }
       }
@@ -409,6 +450,8 @@
 
     releaseKey(midi) {
       this.pressedMidis.delete(midi);
+      const sp = this._getKeySpring(midi);
+      sp.vel = -12.0;
       const voice = this.activeVoices.get(midi);
       if (voice) {
         voice.release(0.24);
@@ -563,6 +606,24 @@
         if (rb.yBottom < -20) this.freeRibbons.splice(i, 1);
       }
 
+      // Update per-key spring physics + light pillars + shockwave ripples
+      this.keySpring.forEach((sp, midi) => {
+        const pressed = this.pressedMidis.has(midi);
+        const target = pressed ? 1.0 : 0.0;
+        const stiffness = pressed ? 620 : 460;
+        const damping = pressed ? 27 : 18;
+        const acc = (target - sp.pos) * stiffness - sp.vel * damping;
+        sp.vel += acc * dt;
+        sp.pos = Math.max(-0.24, Math.min(1.22, sp.pos + sp.vel * dt));
+        sp.pillar = pressed ? Math.min(1.0, sp.pillar + dt * 6) : Math.max(0, sp.pillar - dt * 3.8);
+      });
+
+      for (let i = this.keyRipples.length - 1; i >= 0; i--) {
+        const rp = this.keyRipples[i];
+        rp.life -= dt;
+        if (rp.life <= 0) this.keyRipples.splice(i, 1);
+      }
+
       // Update sparks
       for (let i = this.particles.length - 1; i >= 0; i--) {
         const p = this.particles[i];
@@ -605,6 +666,22 @@
       });
       ctx.restore();
 
+      // Render Vertical Neon Light Pillars rising from struck piano keys!
+      this.keys.forEach((k) => {
+        const sp = this.keySpring.get(k.midi);
+        if (!sp || sp.pillar < 0.03) return;
+        ctx.save();
+        const pillarH = Math.min(this.keyboardTopY, 160 + sp.pillar * 180);
+        const grad = ctx.createLinearGradient(0, this.keyboardTopY - pillarH, 0, this.keyboardTopY);
+        const col = k.isBlack ? '232,121,249' : '56,189,248';
+        grad.addColorStop(0, `rgba(${col}, 0)`);
+        grad.addColorStop(0.65, `rgba(${col}, ${(sp.pillar * 0.34).toFixed(2)})`);
+        grad.addColorStop(1, `rgba(255,255,255, ${(sp.pillar * 0.78).toFixed(2)})`);
+        ctx.fillStyle = grad;
+        ctx.fillRect(k.x + 1, this.keyboardTopY - pillarH, k.w - 2, pillarH);
+        ctx.restore();
+      });
+
       // Render Synthesia Falling Notes OR Free-Play Upward Ribbons
       if (this.subMode === 'follow') {
         this._renderFollowWaterfall(ctx, theme);
@@ -622,6 +699,19 @@
 
       // Render Real 2-Octave White & Black Piano Keys
       this._renderPianoKeyboard(ctx, theme);
+
+      // Key Strike Shockwave Ripples
+      this.keyRipples.forEach((rp) => {
+        const t = 1 - rp.life / rp.maxLife;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, (1 - t) * 0.9);
+        ctx.strokeStyle = rp.color;
+        ctx.lineWidth = 3 * (1 - t) + 1;
+        ctx.beginPath();
+        ctx.arc(rp.x, rp.y, 10 + t * 42, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      });
 
       // Sparks
       this.particles.forEach((p) => {
@@ -745,16 +835,26 @@
     _renderPianoKeyboard(ctx, theme) {
       const isDesktop = this.width >= 760;
 
-      // 1) White Keys
+      // 1) White Keys with physical spring plunge (0..10px) + shrinking 3D front lip
       this.keys.forEach((k) => {
         if (k.isBlack) return;
-        const pressed = this.pressedMidis.has(k.midi);
+        const sp = this.keySpring.get(k.midi);
+        const spring = sp ? sp.pos : 0;
+        const offset = Math.max(-2.2, Math.min(10.5, spring * 9.5));
+        const pressed = this.pressedMidis.has(k.midi) || spring > 0.35;
         const target = this.waitingForMidis.has(k.midi);
+        const lipH = Math.max(2, 9 - Math.max(0, offset * 0.72));
 
         ctx.save();
-        const grad = ctx.createLinearGradient(k.x, k.y, k.x, k.y + k.h);
+        if (offset > 0.6) {
+          ctx.fillStyle = 'rgba(2, 6, 23, 0.92)';
+          ctx.fillRect(k.x + 1, k.y, k.w - 2, offset + 4);
+        }
+
+        const grad = ctx.createLinearGradient(k.x, k.y + offset, k.x, k.y + k.h);
         if (pressed) {
-          grad.addColorStop(0, theme.hitBar);
+          grad.addColorStop(0, '#ffffff');
+          grad.addColorStop(0.32, theme.hitBar);
           grad.addColorStop(1, theme.accent1);
         } else if (target) {
           grad.addColorStop(0, '#fef08a');
@@ -762,43 +862,53 @@
           grad.addColorStop(1, '#f59e0b');
         } else {
           grad.addColorStop(0, '#ffffff');
-          grad.addColorStop(0.86, '#f1f5f9');
+          grad.addColorStop(0.84, '#f1f5f9');
           grad.addColorStop(1, '#cbd5e1');
         }
 
         ctx.fillStyle = grad;
-        this._roundRect(ctx, k.x + 1, k.y + (pressed ? 3 : 0), k.w - 2, k.h - (pressed ? 3 : 0), 6);
+        this._roundRect(ctx, k.x + 1, k.y + offset, k.w - 2, k.h - lipH - offset, 6);
         ctx.fill();
-        ctx.strokeStyle = target ? '#f59e0b' : '#334155';
-        ctx.lineWidth = target ? 2 : 1;
+        ctx.strokeStyle = target ? '#f59e0b' : pressed ? '#ffffff' : '#334155';
+        ctx.lineWidth = target || pressed ? 1.8 : 1;
         ctx.stroke();
 
-        // Solfege label ('도레미')
+        // 3D front lip
+        ctx.fillStyle = pressed ? '#fde047' : '#94a3b8';
+        ctx.fillRect(k.x + 2, k.y + k.h - lipH - 1, k.w - 4, lipH);
+
+        // Solfege label ('도레미') moves with the key
         if (this.showSolfege) {
-          ctx.fillStyle = pressed ? '#ffffff' : target ? '#0f172a' : (k.midi % 12 === 0 ? '#0284c7' : '#334155');
-          ctx.font = k.w >= 26 ? '800 12px Pretendard, sans-serif' : '800 10px Pretendard, sans-serif';
+          ctx.fillStyle = pressed ? '#041024' : target ? '#0f172a' : (k.midi % 12 === 0 ? '#0284c7' : '#334155');
+          ctx.font = k.w >= 26 ? '900 12px Pretendard, sans-serif' : '900 10px Pretendard, sans-serif';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillText(k.solfege, k.cx, k.y + k.h - 22);
+          ctx.fillText(k.solfege, k.cx, k.y + k.h - 24 + offset * 0.35);
         }
-        // Subtle PC keyboard hint on desktop
         if (isDesktop && MIDI_TO_PC_LABEL[k.midi]) {
-          ctx.fillStyle = pressed ? 'rgba(255,255,255,0.9)' : '#64748b';
+          ctx.fillStyle = pressed ? '#0f172a' : '#64748b';
           ctx.font = '700 10px Pretendard, sans-serif';
           ctx.textAlign = 'center';
-          ctx.fillText(MIDI_TO_PC_LABEL[k.midi], k.cx, k.y + k.h - 42);
+          ctx.fillText(MIDI_TO_PC_LABEL[k.midi], k.cx, k.y + k.h - 44 + offset * 0.35);
         }
         ctx.restore();
       });
 
-      // 2) Black Keys
+      // 2) Black Keys with spring plunge + drop shadow
       this.keys.forEach((k) => {
         if (!k.isBlack) return;
-        const pressed = this.pressedMidis.has(k.midi);
+        const sp = this.keySpring.get(k.midi);
+        const spring = sp ? sp.pos : 0;
+        const offset = Math.max(-1.5, Math.min(7.5, spring * 7.0));
+        const pressed = this.pressedMidis.has(k.midi) || spring > 0.35;
         const target = this.waitingForMidis.has(k.midi);
 
         ctx.save();
-        const grad = ctx.createLinearGradient(k.x, k.y, k.x, k.y + k.h);
+        ctx.fillStyle = 'rgba(0,0,0,0.42)';
+        this._roundRect(ctx, k.x + 2, k.y + offset + 3, k.w, k.h, 5);
+        ctx.fill();
+
+        const grad = ctx.createLinearGradient(k.x, k.y + offset, k.x, k.y + offset + k.h);
         if (pressed) {
           grad.addColorStop(0, '#f472b6');
           grad.addColorStop(1, '#7e22ce');
@@ -806,27 +916,26 @@
           grad.addColorStop(0, '#fde047');
           grad.addColorStop(1, '#ea580c');
         } else {
-          grad.addColorStop(0, '#1e293b');
+          grad.addColorStop(0, '#273549');
           grad.addColorStop(1, '#020617');
         }
 
         ctx.fillStyle = grad;
-        this._roundRect(ctx, k.x, k.y + (pressed ? 2 : 0), k.w, k.h - (pressed ? 2 : 0), 5);
+        this._roundRect(ctx, k.x, k.y + offset, k.w, k.h - offset * 0.4, 5);
         ctx.fill();
-        ctx.strokeStyle = target ? '#fef08a' : 'rgba(255,255,255,0.16)';
-        ctx.lineWidth = target ? 1.8 : 1;
+        ctx.strokeStyle = target ? '#fef08a' : pressed ? '#ffffff' : 'rgba(255,255,255,0.18)';
+        ctx.lineWidth = target || pressed ? 1.8 : 1;
         ctx.stroke();
 
-        // Top highlight on black key
-        ctx.fillStyle = 'rgba(255,255,255,0.15)';
-        ctx.fillRect(k.x + 2, k.y + 3, k.w - 4, 4);
+        ctx.fillStyle = pressed ? 'rgba(255,255,255,0.45)' : 'rgba(255,255,255,0.16)';
+        ctx.fillRect(k.x + 2, k.y + offset + 3, k.w - 4, 4);
 
         if (this.showSolfege && k.w >= 15) {
-          ctx.fillStyle = target ? '#0f172a' : '#e2e8f0';
+          ctx.fillStyle = target ? '#0f172a' : '#f8fafc';
           ctx.font = '800 8px Pretendard, sans-serif';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillText(k.solfege, k.cx, k.y + k.h - 14);
+          ctx.fillText(k.solfege, k.cx, k.y + k.h - 14 + offset * 0.3);
         }
         ctx.restore();
       });

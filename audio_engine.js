@@ -29,8 +29,9 @@
       this.reverbGain = null;
       this.noiseBuffer = null;
       this.timbre = 'grand';
-      this.volume = 0.85;
-      this.accompanimentVolume = 0.65;
+      this.volume = 0.88;
+      this.accompanimentVolume = 0.62;
+      this.clickLevel = 'strong'; // 'strong' | 'normal' | 'off'
       this.muted = false;
 
       // Visualizer fallback & smoothing buffers
@@ -129,6 +130,12 @@
       }
     }
 
+    setClickLevel(level) {
+      if (['strong', 'normal', 'off'].includes(level)) {
+        this.clickLevel = level;
+      }
+    }
+
     _createNoiseBuffer(durationSec) {
       const sr = this.ctx.sampleRate;
       const len = Math.floor(sr * durationSec);
@@ -174,7 +181,7 @@
         ctx.resume().catch(() => {});
       }
 
-      const now = ctx.currentTime + 0.002;
+      const now = ctx.currentTime + 0.001;
       const freq = midiToFreq(midi);
       const vel = clamp(velocity, 0.12, 1.0);
       const mode = timbreOverride || this.timbre;
@@ -204,11 +211,18 @@
       filter.type = 'lowpass';
       filter.Q.value = 0.9;
 
-      // Bright hammer attack sweeping quickly into warm resonant string sustain
-      const brightPeak = clamp(freq * (4.2 + vel * 5.8), 1100, 12500);
-      const warmTail = clamp(freq * (1.8 + vel * 1.1), 420, 4800);
+      // Bright snappy hammer attack sweeping cleanly into crisp presence + warm string sustain
+      const brightPeak = clamp(freq * (5.6 + vel * 6.8), 1650, 14500);
+      const warmTail = clamp(freq * (2.15 + vel * 1.25), 540, 5600);
       filter.frequency.setValueAtTime(brightPeak, now);
-      filter.frequency.exponentialRampToValueAtTime(warmTail, now + 0.36);
+      filter.frequency.exponentialRampToValueAtTime(warmTail, now + 0.30);
+
+      // Mid-high presence EQ boost (2.6kHz) so every piano keystroke feels crisp and articulate
+      const presence = ctx.createBiquadFilter();
+      presence.type = 'peaking';
+      presence.frequency.value = 2650;
+      presence.Q.value = 1.1;
+      presence.gain.value = 3.2;
 
       // Stereo subtle panning across keyboard (bass left, treble right)
       let outNode = voiceGain;
@@ -221,15 +235,16 @@
       } else {
         voiceGain.connect(this.masterGain);
       }
-      filter.connect(voiceGain);
+      filter.connect(presence);
+      presence.connect(voiceGain);
 
-      // Gain envelope (crisp 3.5ms strike, natural two-stage piano decay)
-      const peakAmp = 0.30 * vel;
+      // Ultra-low-latency 1.5ms keystrike attack + punchy piano decay
+      const peakAmp = 0.34 * vel;
       voiceGain.gain.setValueAtTime(0.0001, now);
-      voiceGain.gain.linearRampToValueAtTime(peakAmp, now + 0.004);
-      voiceGain.gain.exponentialRampToValueAtTime(peakAmp * 0.52, now + 0.16);
+      voiceGain.gain.linearRampToValueAtTime(peakAmp, now + 0.0016);
+      voiceGain.gain.exponentialRampToValueAtTime(peakAmp * 0.56, now + 0.14);
       if (sustain) {
-        voiceGain.gain.exponentialRampToValueAtTime(peakAmp * 0.18, now + ringTime);
+        voiceGain.gain.exponentialRampToValueAtTime(peakAmp * 0.21, now + ringTime);
       } else {
         voiceGain.gain.exponentialRampToValueAtTime(0.0008, now + ringTime);
       }
@@ -249,7 +264,7 @@
       osc2.frequency.setValueAtTime(freq, now);
       osc2.detune.setValueAtTime(1.8, now);
       const g2 = ctx.createGain();
-      g2.gain.value = 0.24;
+      g2.gain.value = 0.27;
       osc2.connect(g2);
       g2.connect(filter);
 
@@ -258,8 +273,8 @@
       osc3.type = 'sine';
       osc3.frequency.setValueAtTime(freq * 2.001, now);
       const g3 = ctx.createGain();
-      g3.gain.setValueAtTime(0.26 * vel, now);
-      g3.gain.exponentialRampToValueAtTime(0.001, now + Math.min(ringTime * 0.65, 1.1));
+      g3.gain.setValueAtTime(0.30 * vel, now);
+      g3.gain.exponentialRampToValueAtTime(0.001, now + Math.min(ringTime * 0.65, 1.05));
       osc3.connect(g3);
       g3.connect(filter);
 
@@ -268,29 +283,42 @@
       osc4.type = 'sine';
       osc4.frequency.setValueAtTime(freq * 3.003, now);
       const g4 = ctx.createGain();
-      g4.gain.setValueAtTime((midi < 72 ? 0.11 : 0.05) * vel, now);
-      g4.gain.exponentialRampToValueAtTime(0.0008, now + 0.32);
+      g4.gain.setValueAtTime((midi < 72 ? 0.14 : 0.07) * vel, now);
+      g4.gain.exponentialRampToValueAtTime(0.0008, now + 0.28);
       osc4.connect(g4);
       g4.connect(filter);
 
-      // 5) Felt hammer strike transient (filtered noise burst 15ms)
+      // 5) High-density Felt/Wood Hammer Attack Transient ("톡!" tactile snap, 12ms)
       let hammerSrc = null;
       if (this.noiseBuffer) {
         hammerSrc = ctx.createBufferSource();
         hammerSrc.buffer = this.noiseBuffer;
         const hFilter = ctx.createBiquadFilter();
         hFilter.type = 'bandpass';
-        hFilter.frequency.value = clamp(freq * 2.6, 850, 5400);
-        hFilter.Q.value = 1.6;
+        hFilter.frequency.value = clamp(freq * 3.1, 1350, 5800);
+        hFilter.Q.value = 1.9;
         const hGain = ctx.createGain();
-        hGain.gain.setValueAtTime(0.11 * vel, now);
-        hGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.018);
+        hGain.gain.setValueAtTime(0.20 * vel, now);
+        hGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.014);
         hammerSrc.connect(hFilter);
         hFilter.connect(hGain);
         hGain.connect(voiceGain);
         hammerSrc.start(now);
-        hammerSrc.stop(now + 0.025);
+        hammerSrc.stop(now + 0.022);
       }
+
+      // 6) Tight woody keybed knock impulse (240Hz -> 95Hz in 16ms) for crisp physical weight
+      const thock = ctx.createOscillator();
+      thock.type = 'sine';
+      thock.frequency.setValueAtTime(240 + (midi - 60) * 3, now);
+      thock.frequency.exponentialRampToValueAtTime(92, now + 0.016);
+      const tGain = ctx.createGain();
+      tGain.gain.setValueAtTime(0.11 * vel, now);
+      tGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.019);
+      thock.connect(tGain);
+      tGain.connect(voiceGain);
+      thock.start(now);
+      thock.stop(now + 0.024);
 
       const stopAt = now + ringTime + 0.08;
       osc1.start(now);
@@ -773,29 +801,132 @@
       });
     }
 
-    /* ---------------- Game Feedback SFX ---------------- */
+    /* ---------------- Game Feedback SFX & Tactile Key Click Layers ---------------- */
+
+    /**
+     * Crisp tactile keystroke layer differentiated by judgement grade & combo:
+     * - PERFECT: snappy mechanical felt-hammer knock + delicate crystal sparkle (rises subtly with combo)
+     * - GREAT / GOOD: clean mechanical hammer tick (softer/warmer)
+     */
+    playTactileHitLayer(grade = 'perfect', lane = 0, combo = 1, isCustom = false) {
+      if (this.clickLevel === 'off' || this.muted) return;
+      const ctx = this.init();
+      if (!ctx) return;
+      const now = ctx.currentTime + 0.001;
+      const lvl = this.clickLevel === 'strong' ? 1.0 : 0.58;
+      const isPerfect = grade === 'perfect';
+      const isGreat = grade === 'great';
+      const gradeScale = isPerfect ? 1.0 : isGreat ? 0.68 : 0.45;
+      const gainMult = lvl * gradeScale * (isCustom ? 1.15 : 1.0);
+
+      // 1) Snappy mechanical keybed thock ("톡!" tight body 260Hz -> 105Hz in 18ms)
+      const thock = ctx.createOscillator();
+      thock.type = 'triangle';
+      const baseF = 245 + lane * 26 + (isPerfect ? 35 : 0);
+      thock.frequency.setValueAtTime(baseF, now);
+      thock.frequency.exponentialRampToValueAtTime(98, now + 0.022);
+      const tg = ctx.createGain();
+      tg.gain.setValueAtTime(0.0001, now);
+      tg.gain.linearRampToValueAtTime(0.16 * gainMult, now + 0.0015);
+      tg.gain.exponentialRampToValueAtTime(0.0008, now + 0.028);
+      thock.connect(tg);
+      tg.connect(this.masterGain);
+      thock.start(now);
+      thock.stop(now + 0.032);
+
+      // 2) Crisp keycap/felt transient micro-click (filtered noise 11ms)
+      if (this.noiseBuffer) {
+        const click = ctx.createBufferSource();
+        click.buffer = this.noiseBuffer;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.value = (isPerfect ? 3400 : 2300) + lane * 320;
+        bp.Q.value = 2.4;
+        const cg = ctx.createGain();
+        cg.gain.setValueAtTime(0.14 * gainMult, now);
+        cg.gain.exponentialRampToValueAtTime(0.0008, now + 0.014);
+        click.connect(bp);
+        bp.connect(cg);
+        cg.connect(this.masterGain);
+        click.start(now);
+        click.stop(now + 0.018);
+      }
+
+      // 3) PERFECT crystal sparkle micro-overtone (brightens gently as combo climbs!)
+      if (isPerfect) {
+        const sparkle = ctx.createOscillator();
+        sparkle.type = 'sine';
+        const comboPitch = clamp(combo, 0, 60) * 18;
+        const spFreq = 2640 + lane * 220 + comboPitch;
+        sparkle.frequency.setValueAtTime(spFreq, now);
+        sparkle.frequency.exponentialRampToValueAtTime(spFreq * 1.18, now + 0.045);
+        const sg = ctx.createGain();
+        const comboBoost = 1 + Math.min(0.45, combo * 0.009);
+        sg.gain.setValueAtTime(0.0001, now);
+        sg.gain.linearRampToValueAtTime(0.068 * lvl * comboBoost, now + 0.002);
+        sg.gain.exponentialRampToValueAtTime(0.0006, now + 0.062);
+        sparkle.connect(sg);
+        sg.connect(this.masterGain);
+        sparkle.start(now);
+        sparkle.stop(now + 0.07);
+      }
+    }
+
+    /** Clean delicate damper-release tick when a Long Note completes */
+    playLongReleaseTick(lane = 0) {
+      if (this.clickLevel === 'off' || this.muted) return;
+      const ctx = this.init();
+      if (!ctx) return;
+      const now = ctx.currentTime + 0.001;
+      const lvl = this.clickLevel === 'strong' ? 1.0 : 0.6;
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      const f = 1760 + lane * 180;
+      osc.frequency.setValueAtTime(f, now);
+      osc.frequency.exponentialRampToValueAtTime(f * 1.33, now + 0.055);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(0.08 * lvl, now + 0.002);
+      g.gain.exponentialRampToValueAtTime(0.0006, now + 0.07);
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.start(now);
+      osc.stop(now + 0.078);
+    }
 
     playMiss() {
       const ctx = this.init();
       if (!ctx || this.muted) return;
-      const now = ctx.currentTime + 0.002;
-      // Subtle off-key minor-2nd muted clunk
+      const now = ctx.currentTime + 0.001;
+      // Short dull low damper thud + muted minor-2nd clunk so miss is felt immediately
+      const thud = ctx.createOscillator();
+      thud.type = 'sine';
+      thud.frequency.setValueAtTime(118, now);
+      thud.frequency.exponentialRampToValueAtTime(52, now + 0.11);
+      const tg = ctx.createGain();
+      tg.gain.setValueAtTime(0.24, now);
+      tg.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+      thud.connect(tg);
+      tg.connect(this.masterGain);
+      thud.start(now);
+      thud.stop(now + 0.14);
+
       [146.8, 155.6].forEach((freq) => {
         const osc = ctx.createOscillator();
         osc.type = 'sawtooth';
         osc.frequency.setValueAtTime(freq, now);
-        osc.frequency.exponentialRampToValueAtTime(freq * 0.78, now + 0.16);
+        osc.frequency.exponentialRampToValueAtTime(freq * 0.76, now + 0.13);
         const lp = ctx.createBiquadFilter();
         lp.type = 'lowpass';
-        lp.frequency.value = 480;
+        lp.frequency.value = 340;
         const g = ctx.createGain();
-        g.gain.setValueAtTime(0.14, now);
-        g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+        g.gain.setValueAtTime(0.13, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
         osc.connect(lp);
         lp.connect(g);
         g.connect(this.masterGain);
         osc.start(now);
-        osc.stop(now + 0.2);
+        osc.stop(now + 0.16);
       });
     }
 

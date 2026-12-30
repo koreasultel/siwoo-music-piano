@@ -1,4 +1,4 @@
-const CACHE_NAME = 'siwoo-music-piano-v1';
+const CACHE_NAME = 'siwoo-music-piano-v2';
 const CORE_ASSETS = [
   './',
   './index.html',

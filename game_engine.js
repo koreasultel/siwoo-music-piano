@@ -91,17 +91,28 @@
       this.crowns = 0;
       this.counts = { perfect: 0, great: 0, good: 0, miss: 0 };
 
-      // Visual juice
+      // Visual juice & tactile spring physics
       this.lanePressed = [false, false, false, false];
       this.laneFlash = [0, 0, 0, 0];
       this.laneHitGlow = [0, 0, 0, 0];
+      this.laneBeam = [0, 0, 0, 0];
+      this.receptorPulse = [0, 0, 0, 0];
+      this.keySpringPos = [0, 0, 0, 0]; // 0 = rest, 1.0 = full deep press (10px), <0 = spring overshoot
+      this.keySpringVel = [0, 0, 0, 0];
       this.particles = [];
       this.shockwaves = [];
+      this.shatterTiles = [];
+      this.floatingPoints = [];
       this.judgements = [];
       this.banner = null;
       this.screenPunch = 0;
+      this.stagePunchY = 0;
+      this.stagePunchVel = 0;
       this.missFlash = 0;
       this.bgTime = 0;
+
+      // Cached canvas rect for zero-reflow 0ms pointerdown response
+      this.canvasRect = { left: 0, top: 0, width: 390, height: 844 };
 
       // Ambient theme particles (stars, petals, meteors)
       this.ambient = this._createAmbientEntities();
@@ -178,6 +189,18 @@
         topLeft: cx - topW * 0.5,
         bottomLeft: cx - bottomW * 0.5
       };
+      this.canvasRect = this.canvas.getBoundingClientRect();
+    }
+
+    _vibrate(pattern) {
+      if (!this.store || !this.store.state || !this.store.state.settings || this.store.state.settings.haptics === false) {
+        return;
+      }
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        try {
+          navigator.vibrate(pattern);
+        } catch (_) {}
+      }
     }
 
     _bindEvents() {
@@ -258,11 +281,16 @@
     }
 
     _clientXToLane(clientX) {
-      const rect = this.canvas.getBoundingClientRect();
-      const x = clientX - rect.left;
+      // Zero DOM reflow: use cached canvasRect updated on resize
+      const left = this.canvasRect ? this.canvasRect.left : 0;
+      const x = clientX - left;
       const g = this.geom;
-      // Generous outer touch margin on mobile so edge taps always register!
-      const pad = g.isLandscape ? 28 : 48;
+      // On mobile portrait, span the entire screen width with zero dead edge gutters so rapid thumb taps never drop!
+      if (!g.isLandscape) {
+        const norm = clamp(x / Math.max(1, this.width), 0, 0.9999);
+        return Math.floor(norm * 4);
+      }
+      const pad = 42;
       if (x < g.bottomLeft - pad || x > g.bottomLeft + g.bottomW + pad) return -1;
       const norm = clamp((x - g.bottomLeft) / g.bottomW, 0, 0.9999);
       return Math.floor(norm * 4);
@@ -305,13 +333,21 @@
 
       this.particles = [];
       this.shockwaves = [];
+      this.shatterTiles = [];
+      this.floatingPoints = [];
       this.judgements = [];
       this.banner = null;
       this.screenPunch = 0;
+      this.stagePunchY = 0;
+      this.stagePunchVel = 0;
       this.missFlash = 0;
       this.lanePressed = [false, false, false, false];
       this.laneFlash = [0, 0, 0, 0];
       this.laneHitGlow = [0, 0, 0, 0];
+      this.laneBeam = [0, 0, 0, 0];
+      this.receptorPulse = [0, 0, 0, 0];
+      this.keySpringPos = [0, 0, 0, 0];
+      this.keySpringVel = [0, 0, 0, 0];
       this.holdingNotes = [null, null, null, null];
 
       this._preparePassNotes(0);
@@ -411,6 +447,10 @@
       if (lane < 0 || lane > 3) return;
       this.lanePressed[lane] = true;
       this.laneFlash[lane] = 1.0;
+      // Instant deep spring impulse on the physical 3D piano key (0ms tactile visual snap!)
+      this.keySpringPos[lane] = Math.max(this.keySpringPos[lane], 0.92);
+      this.keySpringVel[lane] = 9.5;
+      this.receptorPulse[lane] = Math.max(this.receptorPulse[lane], 0.6);
 
       // 1) Waiting on first tile! (Magic Tiles start UX)
       if (this.phase === 'waiting_start') {
@@ -460,14 +500,17 @@
       if (candidate) {
         this._registerHit(candidate, bestDelta);
       } else {
-        // Gentle empty tap feedback without harsh penalty (unless near a missed note)
-        this.screenPunch = Math.max(this.screenPunch, 0.15);
+        // Light mechanical keybed touch even on empty lane tap so keys feel physically alive
+        this.screenPunch = Math.max(this.screenPunch, 0.14);
+        this.stagePunchVel += 22;
       }
     }
 
     triggerLaneUp(lane) {
       if (lane < 0 || lane > 3) return;
       this.lanePressed[lane] = false;
+      // Spring rebound impulse upward when lifting finger
+      this.keySpringVel[lane] = -12.5;
 
       const hn = this.holdingNotes[lane];
       if (hn) {
@@ -476,11 +519,14 @@
           hn.voice.release(0.2);
           hn.voice = null;
         }
-        // If held at least 65% of long duration, award completion bonus!
+        // If held at least 65% of long duration, award completion bonus + clean damper release tick!
         if (!hn.holdCompleted && hn.holdProgress >= 0.65) {
           hn.holdCompleted = true;
           this.score += 60 * this.feverLevel;
+          this.audio.playLongReleaseTick(lane);
+          this._vibrate(10);
           this._spawnBurst(lane, 'perfect', true);
+          this._spawnFloatingPoint(lane, `+${60 * this.feverLevel}`, '#fde047');
         }
         this.holdingNotes[lane] = null;
       }
@@ -538,17 +584,23 @@
       const gained = Math.round(basePoints * this.feverLevel * (1 + this.encoreLevel * 0.25));
       this.score += gained;
 
-      // Play real musical sound!
+      // Play real musical sound + crisp tactile keystroke layer (both built-in 24 songs & Custom MP3!)
+      const isLong = note.type === 'long';
+      const vel = grade === 'perfect' ? 0.96 : grade === 'great' ? 0.80 : 0.66;
       if (this.song.isCustom) {
-        if (this.store.state.settings.customHitSfx) {
+        if (this.store.state.settings.customHitSfx !== false) {
           this.audio.playCustomHitTap(note.lane, grade === 'perfect');
+          this.audio.playTactileHitLayer(grade, note.lane, this.combo, true);
+        }
+        if (isLong) {
+          note.holding = true;
+          this.holdingNotes[note.lane] = note;
         }
       } else {
-        const isLong = note.type === 'long';
-        const vel = grade === 'perfect' ? 0.92 : grade === 'great' ? 0.78 : 0.65;
         const voice = this.audio.playNote(note.midi, vel, note.duration, isLong);
+        this.audio.playTactileHitLayer(grade, note.lane, this.combo, false);
         if (note.cowbell) {
-          this.audio.playCowbellNote(note.midi, 0.52, Math.min(note.duration, 0.22));
+          this.audio.playCowbellNote(note.midi, 0.54, Math.min(note.duration, 0.22));
         }
         if (isLong) {
           note.holding = true;
@@ -557,10 +609,32 @@
         }
       }
 
-      // Visual juice
+      // Mobile tactile haptic pulse
+      const isBig = note.type === 'fever' || note.type === 'double';
+      if (isLong) {
+        this._vibrate(12);
+      } else if (grade === 'perfect') {
+        this._vibrate(this.feverLevel >= 2 || isBig ? 16 : 12);
+      } else {
+        this._vibrate(7);
+      }
+
+      // Visual tactile juice: deep key plunge, laser beam, receptor flare, tile shatter, micro stage recoil!
       this.laneHitGlow[note.lane] = 1.0;
-      this.screenPunch = Math.min(1.0, this.screenPunch + (note.type === 'double' || note.type === 'fever' ? 0.65 : 0.35));
-      this._spawnBurst(note.lane, grade, note.type === 'fever' || note.type === 'double');
+      this.laneBeam[note.lane] = 1.0;
+      this.receptorPulse[note.lane] = 1.0;
+      this.keySpringPos[note.lane] = 1.05;
+      this.keySpringVel[note.lane] = 12.0;
+
+      const punchAmp = isBig ? 3.5 : grade === 'perfect' ? 2.5 : 1.6;
+      this.stagePunchY = Math.max(this.stagePunchY, punchAmp);
+      this.stagePunchVel = punchAmp * 14;
+      this.screenPunch = Math.min(1.0, this.screenPunch + (isBig ? 0.72 : 0.42));
+
+      if (!isLong) {
+        this._spawnShatterTile(note.lane, note.type, grade);
+      }
+      this._spawnBurst(note.lane, grade, isBig);
       this._spawnJudgement(label, color, note.lane);
       this._updateStarMilestones();
       this._emitHud();
@@ -574,9 +648,8 @@
       this.hearts = Math.max(0, this.hearts - 1);
       this.missFlash = 1.0;
 
-      if (!this.song.isCustom) {
-        this.audio.playMiss();
-      }
+      this._vibrate([22, 24, 22]);
+      this.audio.playMiss();
       this._spawnJudgement('MISS', '#f43f5e', note.lane);
       this._emitHud();
 
@@ -739,9 +812,28 @@
       this.screenPunch = Math.max(0, this.screenPunch - dt * 3.8);
       this.missFlash = Math.max(0, this.missFlash - dt * 2.8);
 
+      // Micro vertical stage recoil spring (fast snappy return to 0, zero dizziness)
+      const stageForce = -420 * this.stagePunchY - 34 * this.stagePunchVel;
+      this.stagePunchVel += stageForce * dt;
+      this.stagePunchY = clamp(this.stagePunchY + this.stagePunchVel * dt, -1.2, 4.0);
+      if (Math.abs(this.stagePunchY) < 0.04 && Math.abs(this.stagePunchVel) < 0.4) {
+        this.stagePunchY = 0;
+        this.stagePunchVel = 0;
+      }
+
+      // 3D Bottom Piano Keys physical spring-damper animation (deep plunge + springy overshoot!)
       for (let i = 0; i < 4; i++) {
-        this.laneFlash[i] = Math.max(0, this.laneFlash[i] - dt * 4.2);
-        this.laneHitGlow[i] = Math.max(0, this.laneHitGlow[i] - dt * 3.4);
+        this.laneFlash[i] = Math.max(0, this.laneFlash[i] - dt * 4.4);
+        this.laneHitGlow[i] = Math.max(0, this.laneHitGlow[i] - dt * 3.2);
+        this.laneBeam[i] = Math.max(0, this.laneBeam[i] - dt * 4.8);
+        this.receptorPulse[i] = Math.max(0, this.receptorPulse[i] - dt * 5.2);
+
+        const target = this.lanePressed[i] ? 1.0 : 0.0;
+        const stiffness = this.lanePressed[i] ? 640 : 480;
+        const damping = this.lanePressed[i] ? 28 : 19;
+        const acc = (target - this.keySpringPos[i]) * stiffness - this.keySpringVel[i] * damping;
+        this.keySpringVel[i] += acc * dt;
+        this.keySpringPos[i] = clamp(this.keySpringPos[i] + this.keySpringVel[i] * dt, -0.26, 1.25);
       }
 
       if (this.phase === 'playing') {
@@ -764,18 +856,28 @@
           }
         }
 
-        // 2) Update held Long Notes (sustain gauge + tick score + continuous sparks)
+        // 2) Update held Long Notes (sustain gauge + 0.15s tick +15 popups + continuous sparks + 4ms haptic)
         for (let l = 0; l < 4; l++) {
           const hn = this.holdingNotes[l];
           if (!hn) continue;
           const elapsed = this.songTime - hn.time;
           hn.holdProgress = clamp(elapsed / Math.max(0.15, hn.duration), 0, 1);
           hn.holdTickTimer += dt;
-          if (hn.holdTickTimer >= 0.085) {
-            hn.holdTickTimer = 0;
-            this.score += 18 * this.feverLevel;
-            this.laneHitGlow[l] = 0.85;
+          this.laneHitGlow[l] = 0.92;
+          this.laneBeam[l] = Math.max(this.laneBeam[l], 0.65);
+          this.keySpringPos[l] = Math.max(this.keySpringPos[l], 0.96);
+
+          if (Math.random() < dt * 28) {
             this._spawnHoldSpark(l);
+          }
+
+          if (hn.holdTickTimer >= 0.15) {
+            hn.holdTickTimer = 0;
+            const tickPts = 15 * this.feverLevel;
+            this.score += tickPts;
+            this._vibrate(4);
+            this._spawnHoldSpark(l);
+            this._spawnFloatingPoint(l, `+${tickPts}`, '#fde047');
             this._emitHud();
           }
           if (hn.holdProgress >= 1.0) {
@@ -785,8 +887,12 @@
               hn.voice.release(0.18);
               hn.voice = null;
             }
-            this.score += 70 * this.feverLevel;
+            const endPts = 75 * this.feverLevel;
+            this.score += endPts;
+            this.audio.playLongReleaseTick(l);
+            this._vibrate(10);
             this._spawnBurst(l, 'perfect', true);
+            this._spawnFloatingPoint(l, `+${endPts}`, '#ffffff');
             this.holdingNotes[l] = null;
             this._emitHud();
           }
@@ -835,6 +941,19 @@
         const sw = this.shockwaves[i];
         sw.life -= dt;
         if (sw.life <= 0) this.shockwaves.splice(i, 1);
+      }
+
+      for (let i = this.shatterTiles.length - 1; i >= 0; i--) {
+        const st = this.shatterTiles[i];
+        st.life -= dt;
+        if (st.life <= 0) this.shatterTiles.splice(i, 1);
+      }
+
+      for (let i = this.floatingPoints.length - 1; i >= 0; i--) {
+        const fp = this.floatingPoints[i];
+        fp.life -= dt;
+        fp.y -= dt * 68;
+        if (fp.life <= 0) this.floatingPoints.splice(i, 1);
       }
 
       for (let i = this.judgements.length - 1; i >= 0; i--) {
@@ -887,7 +1006,7 @@
       const effectId = this.store.state.equippedEffect || 'spark';
       const x = this._laneCenterAtHit(lane);
       const y = this.geom.hitY;
-      const count = big ? 22 : grade === 'perfect' ? 16 : 10;
+      const count = big ? 28 : grade === 'perfect' ? 20 : 12;
       const palette = grade === 'perfect'
         ? [theme.accent1, '#ffffff', '#fde047', theme.accent2]
         : grade === 'great'
@@ -895,32 +1014,69 @@
           : ['#fbbf24', '#ffffff'];
 
       for (let i = 0; i < count; i++) {
-        const ang = -Math.PI + Math.random() * Math.PI * 1.15 - 0.08;
-        const spd = (big ? 210 : 140) + Math.random() * 240;
+        const ang = -Math.PI + Math.random() * Math.PI * 1.18 - 0.09;
+        const spd = (big ? 240 : 165) + Math.random() * 270;
         this.particles.push({
-          x: x + (Math.random() - 0.5) * 28,
-          y: y + (Math.random() - 0.5) * 10,
+          x: x + (Math.random() - 0.5) * 34,
+          y: y + (Math.random() - 0.5) * 12,
           vx: Math.cos(ang) * spd,
-          vy: Math.sin(ang) * spd - 45,
-          gravity: effectId === 'petal' ? 140 : 420,
-          size: (big ? 5.5 : 4) + Math.random() * 4.5,
+          vy: Math.sin(ang) * spd - 60,
+          gravity: effectId === 'petal' ? 140 : 440,
+          size: (big ? 6 : 4.2) + Math.random() * 4.8,
           color: palette[i % palette.length],
-          kind: effectId,
+          kind: i % 3 === 0 ? 'shard' : effectId,
           rot: Math.random() * Math.PI * 2,
-          vrot: (Math.random() - 0.5) * 9,
-          life: 0.42 + Math.random() * 0.28,
-          maxLife: 0.7
+          vrot: (Math.random() - 0.5) * 12,
+          life: 0.44 + Math.random() * 0.28,
+          maxLife: 0.72
         });
       }
 
+      // Dual concentric Shockwave Rings (inner hot white-gold + outer neon blast!)
+      this.shockwaves.push({
+        x,
+        y,
+        color: '#ffffff',
+        radius: big ? 68 : 50,
+        lineWidth: 4.5,
+        life: 0.24,
+        maxLife: 0.24,
+        kind: 'inner'
+      });
       this.shockwaves.push({
         x,
         y,
         color: grade === 'perfect' ? theme.hitBar : palette[0],
-        radius: big ? 84 : 62,
-        life: 0.34,
-        maxLife: 0.34,
+        radius: big ? 102 : 76,
+        lineWidth: 3.2,
+        life: 0.36,
+        maxLife: 0.36,
         kind: effectId
+      });
+    }
+
+    _spawnShatterTile(lane, type, grade) {
+      const theme = this.store.getTheme();
+      const color = type === 'fever' ? '#fde047' : type === 'double' ? theme.doubleTop : theme.tileTop;
+      this.shatterTiles.push({
+        lane,
+        color,
+        isPerfect: grade === 'perfect',
+        life: 0.14,
+        maxLife: 0.14
+      });
+    }
+
+    _spawnFloatingPoint(lane, text, color = '#fde047') {
+      const x = this._laneCenterAtHit(lane) + (Math.random() - 0.5) * 16;
+      const y = this.geom.hitY - 26;
+      this.floatingPoints.push({
+        x,
+        y,
+        text,
+        color,
+        life: 0.55,
+        maxLife: 0.55
       });
     }
 
@@ -985,10 +1141,9 @@
       const bassEnergy = (bands[1] + bands[2] + bands[3]) / 3;
 
       ctx.save();
-      // Subtle vertical beat/hit camera punch (0-shake clean crispness)
-      const punchOffset = this.screenPunch * 2.4;
-      if (punchOffset > 0.1) {
-        ctx.translate(0, punchOffset);
+      // Snappy tactile micro-recoil vertical stage punch (1.5 - 3.5px, crisp and zero-dizzy)
+      if (Math.abs(this.stagePunchY) > 0.05) {
+        ctx.translate(0, this.stagePunchY);
       }
 
       // 1) Theme Sky & Live Animated Concert Scenery
@@ -1301,9 +1456,10 @@
         }
       }
 
-      // Per-lane vertical press & hit neon beams
+      // Per-lane vertical press & high-intensity neon laser beam on hit
       for (let l = 0; l < 4; l++) {
-        const intensity = Math.max(this.lanePressed[l] ? 0.55 : 0, this.laneFlash[l] * 0.5, this.laneHitGlow[l] * 0.85);
+        const beam = this.laneBeam[l];
+        const intensity = Math.max(this.lanePressed[l] ? 0.55 : 0, this.laneFlash[l] * 0.5, this.laneHitGlow[l] * 0.85, beam);
         if (intensity > 0.02) {
           const tl1 = g.topLeft + (l / 4) * g.topW;
           const tl2 = g.topLeft + ((l + 1) / 4) * g.topW;
@@ -1319,10 +1475,26 @@
 
           const bg = ctx.createLinearGradient(0, g.topY, 0, g.hitY);
           bg.addColorStop(0, 'rgba(255,255,255,0)');
-          bg.addColorStop(0.55, this._hexToRgba(theme.accent1, intensity * 0.28));
-          bg.addColorStop(1, this._hexToRgba(this.feverLevel >= 3 ? '#fde047' : theme.hitBar, intensity * 0.62));
+          bg.addColorStop(0.45, this._hexToRgba(theme.accent1, intensity * 0.34));
+          bg.addColorStop(1, this._hexToRgba(this.feverLevel >= 3 ? '#fde047' : theme.hitBar, intensity * 0.72));
           ctx.fillStyle = bg;
           ctx.fill();
+
+          // Focused bright white-cyan center laser beam shooting up on hit!
+          if (beam > 0.06) {
+            const topCx = (tl1 + tl2) * 0.5;
+            const botCx = (bl1 + bl2) * 0.5;
+            const lg = ctx.createLinearGradient(0, g.topY, 0, g.hitY);
+            lg.addColorStop(0, 'rgba(255,255,255,0)');
+            lg.addColorStop(0.4, `rgba(255,255,255,${(beam * 0.45).toFixed(2)})`);
+            lg.addColorStop(1, `rgba(255,255,255,${(beam * 0.92).toFixed(2)})`);
+            ctx.strokeStyle = lg;
+            ctx.lineWidth = 3 + beam * 7;
+            ctx.beginPath();
+            ctx.moveTo(topCx, g.topY);
+            ctx.lineTo(botCx, g.hitY);
+            ctx.stroke();
+          }
         }
       }
 
@@ -1596,16 +1768,23 @@
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(g.bottomLeft - 4, g.hitY - 1.2, g.bottomW + 8, 2.4);
 
-      // 4 Circular Target Receptors on the Hit Line
+      // 4 Circular Target Receptors on the Hit Line with elastic impact flare
       for (let l = 0; l < 4; l++) {
         const cx = this._laneCenterAtHit(l);
-        const active = this.lanePressed[l] || this.laneHitGlow[l] > 0.25;
+        const pulse = this.receptorPulse[l];
+        const active = this.lanePressed[l] || this.laneHitGlow[l] > 0.2 || pulse > 0.1;
+        const r = 9 + (this.lanePressed[l] ? 3 : 0) + pulse * 7;
         ctx.beginPath();
-        ctx.arc(cx, g.hitY, active ? 13 : 9, 0, Math.PI * 2);
+        ctx.arc(cx, g.hitY, r, 0, Math.PI * 2);
         ctx.fillStyle = active ? '#ffffff' : 'rgba(15,23,42,0.85)';
+        if (pulse > 0.15) {
+          ctx.shadowColor = '#fde047';
+          ctx.shadowBlur = 18 * pulse;
+        }
         ctx.fill();
+        ctx.shadowBlur = 0;
         ctx.strokeStyle = active ? '#fde047' : barCol;
-        ctx.lineWidth = 2.4;
+        ctx.lineWidth = active ? 3.2 : 2.2;
         ctx.stroke();
       }
       ctx.restore();
@@ -1614,90 +1793,114 @@
     _renderBottomPianoDeck(ctx, theme) {
       const g = this.geom;
       const deckTop = g.hitY + 8;
-      const deckH = Math.max(76, g.deckBottomY - deckTop);
+      const deckH = Math.max(82, g.deckBottomY - deckTop);
       const laneW = g.bottomW / 4;
 
       ctx.save();
-      // Glossy piano rail casing
-      ctx.fillStyle = '#070b18';
-      this._roundRect(ctx, g.bottomLeft - 8, deckTop - 4, g.bottomW + 16, deckH + 10, 14);
+      // Glossy piano rail casing + dark recessed keybed underneath keys
+      ctx.fillStyle = '#050814';
+      this._roundRect(ctx, g.bottomLeft - 8, deckTop - 4, g.bottomW + 16, deckH + 12, 14);
       ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,0.16)';
-      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+      ctx.lineWidth = 1.4;
       ctx.stroke();
 
-      // 16 Glossy 3D White Keys (4 per lane) that physically depress & light up!
+      // 16 Glossy 3D White Keys (4 per lane) with deep 10px spring-damper depression & 3D side shadows!
       const whiteCount = 16;
       const keyW = g.bottomW / whiteCount;
       const keyLabels = ['D', 'F', 'J', 'K'];
 
       for (let i = 0; i < whiteCount; i++) {
         const lane = Math.floor(i / 4);
-        const pressed = this.lanePressed[lane] || this.laneHitGlow[lane] > 0.25;
-        const glow = Math.max(this.lanePressed[lane] ? 0.9 : 0, this.laneHitGlow[lane]);
+        const spring = this.keySpringPos[lane]; // -0.26 (rebound) .. 1.0+ (deep 10px plunge)
+        const pressOffset = clamp(spring * 10.5, -2.5, 11.5);
+        const glow = Math.max(this.lanePressed[lane] ? 0.92 : 0, this.laneHitGlow[lane], clamp(spring * 0.85, 0, 1));
         const kx = g.bottomLeft + i * keyW + 1;
         const kw = keyW - 2;
-        const pressOffset = pressed ? 5 : 0;
+        const lipH = Math.max(2, 10 - Math.max(0, pressOffset * 0.72));
 
-        const grad = ctx.createLinearGradient(kx, deckTop, kx, deckTop + deckH);
-        if (glow > 0.15) {
-          grad.addColorStop(0, this.feverLevel >= 3 ? '#fef08a' : theme.hitBar);
-          grad.addColorStop(0.55, '#e0f2fe');
-          grad.addColorStop(1, theme.accent1);
+        // Recessed shadow well behind plunging key top
+        if (pressOffset > 0.5) {
+          ctx.fillStyle = 'rgba(2, 6, 23, 0.95)';
+          ctx.fillRect(kx, deckTop, kw, pressOffset + 4);
+        }
+
+        const grad = ctx.createLinearGradient(kx, deckTop + pressOffset, kx, deckTop + deckH);
+        if (glow > 0.12) {
+          grad.addColorStop(0, '#ffffff');
+          grad.addColorStop(0.28, this.feverLevel >= 3 ? '#fef08a' : theme.hitBar);
+          grad.addColorStop(0.72, theme.accent1);
+          grad.addColorStop(1, theme.accent2);
         } else {
-          grad.addColorStop(0, '#f8fafc');
-          grad.addColorStop(0.84, '#e2e8f0');
-          grad.addColorStop(1, '#94a3b8');
+          grad.addColorStop(0, '#ffffff');
+          grad.addColorStop(0.80, '#e2e8f0');
+          grad.addColorStop(1, '#cbd5e1');
         }
 
         ctx.fillStyle = grad;
-        this._roundRect(ctx, kx, deckTop + pressOffset, kw, deckH - 4 - pressOffset, 5);
+        this._roundRect(ctx, kx, deckTop + pressOffset, kw, deckH - lipH - pressOffset, 5);
         ctx.fill();
 
-        // 3D front lip bevel
-        ctx.fillStyle = glow > 0.15 ? theme.accent2 : '#64748b';
-        ctx.fillRect(kx + 1, deckTop + deckH - 9, kw - 2, 5);
+        // 3D front face bevel (compresses visibly as key is hammered down!)
+        ctx.fillStyle = glow > 0.12 ? '#fde047' : '#64748b';
+        ctx.fillRect(kx + 1, deckTop + deckH - lipH - 2, kw - 2, lipH + 1);
+
+        // Crisp side shadow depth along plunged key edges
+        if (pressOffset > 1.5) {
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+          ctx.fillRect(kx, deckTop + pressOffset, 2.2, deckH - lipH - pressOffset);
+          ctx.fillRect(kx + kw - 2.2, deckTop + pressOffset, 2.2, deckH - lipH - pressOffset);
+        }
       }
 
-      // 3D Black Keys pattern (skip positions 2, 6, 9, 13 for authentic piano look)
+      // 3D Black Keys with matching spring plunge
       const blackSkip = new Set([2, 6, 9, 13, 15]);
       for (let i = 0; i < whiteCount - 1; i++) {
         if (blackSkip.has(i)) continue;
         const lane = Math.floor((i + 0.5) / 4);
-        const pressed = this.lanePressed[lane];
+        const spring = this.keySpringPos[lane];
+        const bOffset = clamp(spring * 7.0, -1.5, 8.0);
+        const lit = this.lanePressed[lane] || this.laneHitGlow[lane] > 0.25;
         const bx = g.bottomLeft + (i + 1) * keyW - keyW * 0.34;
         const bw = keyW * 0.68;
-        const bh = deckH * 0.56;
+        const bh = deckH * 0.55;
 
-        const bg = ctx.createLinearGradient(bx, deckTop, bx, deckTop + bh);
-        bg.addColorStop(0, pressed ? theme.accent2 : '#1e293b');
+        // Drop shadow under raised black key
+        ctx.fillStyle = 'rgba(0,0,0,0.42)';
+        this._roundRect(ctx, bx + 2, deckTop + bOffset + 4, bw, bh, 4);
+        ctx.fill();
+
+        const bg = ctx.createLinearGradient(bx, deckTop + bOffset, bx, deckTop + bOffset + bh);
+        bg.addColorStop(0, lit ? theme.accent2 : '#273549');
+        bg.addColorStop(0.75, lit ? theme.tileBot : '#0f172a');
         bg.addColorStop(1, '#020617');
         ctx.fillStyle = bg;
-        this._roundRect(ctx, bx, deckTop + (pressed ? 3 : 0), bw, bh, 4);
+        this._roundRect(ctx, bx, deckTop + bOffset, bw, bh, 4);
         ctx.fill();
-        // Specular bevel highlight on black key
-        ctx.fillStyle = 'rgba(255,255,255,0.18)';
-        ctx.fillRect(bx + 2, deckTop + 3, bw - 4, 3);
+        ctx.fillStyle = lit ? 'rgba(255,255,255,0.42)' : 'rgba(255,255,255,0.18)';
+        ctx.fillRect(bx + 2, deckTop + bOffset + 3, bw - 4, 3);
       }
 
-      // Subtle 4-Lane Keycap / Touch Guide Badges
+      // 4-Lane Keycap Badges that physically travel down with the key spring!
       for (let l = 0; l < 4; l++) {
+        const spring = this.keySpringPos[l];
+        const offset = clamp(spring * 9.0, -2, 10);
         const cx = g.bottomLeft + (l + 0.5) * laneW;
-        const cy = deckTop + deckH - 22;
-        const pressed = this.lanePressed[l];
+        const cy = deckTop + deckH - 24 + offset * 0.45;
+        const pressed = this.lanePressed[l] || this.laneHitGlow[l] > 0.3;
 
-        ctx.fillStyle = pressed ? theme.accent1 : 'rgba(15, 23, 42, 0.78)';
-        this._roundRect(ctx, cx - 15, cy - 12, 30, 22, 6);
+        ctx.fillStyle = pressed ? theme.accent1 : 'rgba(15, 23, 42, 0.82)';
+        this._roundRect(ctx, cx - 16, cy - 12, 32, 23, 7);
         ctx.fill();
         ctx.strokeStyle = pressed ? '#ffffff' : 'rgba(255,255,255,0.28)';
-        ctx.lineWidth = 1.2;
+        ctx.lineWidth = pressed ? 1.8 : 1.2;
         ctx.stroke();
 
         ctx.fillStyle = '#ffffff';
-        ctx.font = '800 12px Pretendard, sans-serif';
+        ctx.font = '900 12px Pretendard, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(keyLabels[l], cx, cy - 1);
+        ctx.fillText(keyLabels[l], cx, cy - 0.5);
       }
       ctx.restore();
     }
@@ -1705,14 +1908,42 @@
     _renderFxOverlay(ctx, theme) {
       const g = this.geom;
 
-      // Shockwave rings & lightning arcs
+      // Hit Tile Shatter Flashes (bright expanding crystal shatter at hit zone!)
+      this.shatterTiles.forEach((st) => {
+        const t = 1 - st.life / st.maxLife;
+        const prTop = this._project(0.89 - t * 0.04);
+        const prBot = this._project(1.01 + t * 0.02);
+        const expand = t * 10;
+        const tx1 = prTop.left + ((st.lane + 0.05) / 4) * prTop.w - expand;
+        const tx2 = prTop.left + ((st.lane + 0.95) / 4) * prTop.w + expand;
+        const bx1 = prBot.left + ((st.lane + 0.05) / 4) * prBot.w - expand;
+        const bx2 = prBot.left + ((st.lane + 0.95) / 4) * prBot.w + expand;
+
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, (1 - t) * 0.92);
+        ctx.beginPath();
+        ctx.moveTo(tx1, prTop.y);
+        ctx.lineTo(tx2, prTop.y);
+        ctx.lineTo(bx2, prBot.y);
+        ctx.lineTo(bx1, prBot.y);
+        ctx.closePath();
+        ctx.fillStyle = st.isPerfect ? '#ffffff' : st.color;
+        ctx.shadowColor = st.color;
+        ctx.shadowBlur = 22;
+        ctx.fill();
+        ctx.restore();
+      });
+
+      // Dual Concentric Shockwave Rings & Lightning Arcs
       this.shockwaves.forEach((sw) => {
         const t = 1 - sw.life / sw.maxLife;
-        const r = 14 + t * sw.radius;
+        const r = 12 + t * sw.radius;
         ctx.save();
-        ctx.globalAlpha = Math.max(0, (1 - t) * 0.85);
+        ctx.globalAlpha = Math.max(0, (1 - t) * 0.92);
         ctx.strokeStyle = sw.color;
-        ctx.lineWidth = 3.5 * (1 - t) + 1;
+        ctx.shadowColor = sw.color;
+        ctx.shadowBlur = sw.kind === 'inner' ? 14 : 10;
+        ctx.lineWidth = (sw.lineWidth || 3.5) * (1 - t * 0.7) + 0.8;
         ctx.beginPath();
         ctx.arc(sw.x, sw.y, r, 0, Math.PI * 2);
         ctx.stroke();
@@ -1732,21 +1963,27 @@
         ctx.restore();
       });
 
-      // Burst Particles
+      // Burst Particles + Shatter Shards
       this.particles.forEach((p) => {
         ctx.save();
         ctx.globalAlpha = clamp(p.life / p.maxLife, 0, 1);
         ctx.translate(p.x, p.y);
         ctx.rotate(p.rot);
         ctx.fillStyle = p.color;
-        if (p.kind === 'petal') {
+        if (p.kind === 'shard') {
+          ctx.beginPath();
+          ctx.moveTo(0, -p.size * 1.3);
+          ctx.lineTo(p.size * 0.85, p.size * 0.6);
+          ctx.lineTo(-p.size * 0.7, p.size * 0.9);
+          ctx.closePath();
+          ctx.fill();
+        } else if (p.kind === 'petal') {
           ctx.beginPath();
           ctx.ellipse(0, 0, p.size * 1.2, p.size * 0.58, 0, 0, Math.PI * 2);
           ctx.fill();
         } else if (p.kind === 'lightning') {
           ctx.fillRect(-p.size * 0.4, -p.size * 1.4, p.size * 0.8, p.size * 2.8);
         } else {
-          // Diamond star spark
           ctx.beginPath();
           ctx.moveTo(0, -p.size);
           ctx.lineTo(p.size * 0.72, 0);
@@ -1755,6 +1992,21 @@
           ctx.closePath();
           ctx.fill();
         }
+        ctx.restore();
+      });
+
+      // Floating Long-Note Tick Score Micro-Popups (+15, +30, etc.)
+      this.floatingPoints.forEach((fp) => {
+        const a = clamp(fp.life / fp.maxLife, 0, 1);
+        ctx.save();
+        ctx.globalAlpha = a;
+        ctx.font = '900 14px Pretendard, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = fp.color;
+        ctx.shadowColor = fp.color;
+        ctx.shadowBlur = 10;
+        ctx.fillText(fp.text, fp.x, fp.y);
         ctx.restore();
       });
 
