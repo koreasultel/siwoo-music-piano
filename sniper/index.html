@@ -1,0 +1,2005 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#08141c" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<title>와일드 스나이퍼 헌터 3D — TV & 스마트폰 무선 저격 사냥</title>
+<link rel="manifest" href="./manifest.json" />
+<link rel="icon" type="image/png" href="./icons/icon-192.png" />
+<link rel="apple-touch-icon" href="./icons/icon-192.png" />
+<script src="./lib/peerjs.min.js"></script>
+<style>
+  :root {
+    --bg: #071018;
+    --panel: rgba(9, 17, 26, 0.84);
+    --panel-strong: rgba(7, 13, 21, 0.94);
+    --border: rgba(255, 255, 255, 0.14);
+    --gold: #f5c84c;
+    --amber: #fb923c;
+    --emerald: #4ade80;
+    --cyan: #38bdf8;
+    --crimson: #ef4444;
+    --text: #f8fafc;
+    --muted: #94a3b8;
+  }
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', 'Segoe UI', system-ui, sans-serif;
+    touch-action: none;
+  }
+  .hidden { display: none !important; }
+
+  /* ===== 3D Canvas & Game Shell ===== */
+  #gameApp {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  #glCanvas {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    z-index: 1;
+    cursor: crosshair;
+  }
+
+  /* Night Vision / Thermal full-screen subtle tint */
+  #nvFilterOverlay {
+    position: fixed;
+    inset: 0;
+    z-index: 3;
+    pointer-events: none;
+    background:
+      radial-gradient(circle at 50% 50%, rgba(30, 255, 140, 0.05) 30%, rgba(2, 30, 18, 0.56) 100%),
+      repeating-linear-gradient(0deg, rgba(0, 255, 128, 0.045) 0px, rgba(0, 255, 128, 0.045) 1px, transparent 1px, transparent 4px);
+    mix-blend-mode: screen;
+  }
+  #nvFilterOverlay.thermal {
+    background:
+      radial-gradient(circle at 50% 50%, rgba(56, 189, 248, 0.07) 25%, rgba(11, 20, 48, 0.52) 100%),
+      repeating-linear-gradient(0deg, rgba(56, 189, 248, 0.04) 0px, rgba(56, 189, 248, 0.04) 1px, transparent 1px, transparent 4px);
+  }
+
+  /* Breath Hold Cool Cyan Focus Vignette */
+  #breathVignette {
+    position: fixed;
+    inset: 0;
+    z-index: 4;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.22s ease;
+    box-shadow: inset 0 0 110px 38px rgba(56, 189, 248, 0.48);
+  }
+  #breathVignette.active { opacity: 1; }
+
+  /* Bullet Cam Cinema Letterbox */
+  #bulletCamBars {
+    position: fixed;
+    inset: 0;
+    z-index: 11;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    opacity: 0;
+    transition: opacity 0.16s ease;
+  }
+  #bulletCamBars.active { opacity: 1; }
+  #hudLayer.bullet-cam-active .hud-score-card,
+  #hudLayer.bullet-cam-active .hud-controls-hint {
+    opacity: 0;
+  }
+  #bulletCamBars .bar {
+    height: 11%;
+    background: rgba(3, 6, 12, 0.92);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  #bulletCamBars .bc-tag {
+    color: var(--gold);
+    font-weight: 900;
+    letter-spacing: 0.24em;
+    font-size: 14px;
+    text-shadow: 0 0 14px rgba(245, 200, 76, 0.7);
+  }
+
+  /* ===== Optical Scope & Hip Reticle ===== */
+  #scopeOverlay {
+    position: fixed;
+    inset: 0;
+    z-index: 5;
+    pointer-events: none;
+  }
+  #hipReticle {
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: 44px;
+    height: 44px;
+    z-index: 6;
+    pointer-events: none;
+  }
+  #hipReticle .dot {
+    position: absolute;
+    left: 50%; top: 50%;
+    width: 6px; height: 6px;
+    margin: -3px 0 0 -3px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 0 8px rgba(0,0,0,0.85);
+    transition: background 0.1s, transform 0.1s;
+  }
+  #hipReticle.locked .dot {
+    background: var(--gold);
+    transform: scale(1.45);
+    box-shadow: 0 0 12px rgba(245, 200, 76, 0.95);
+  }
+  #hipReticle .arc {
+    position: absolute;
+    inset: 4px;
+    border: 2px solid rgba(255,255,255,0.68);
+    border-radius: 50%;
+    opacity: 0.7;
+  }
+  #hipReticle.locked .arc {
+    border-color: var(--gold);
+    opacity: 1;
+  }
+
+  #opticalScope {
+    position: fixed;
+    inset: 0;
+    z-index: 6;
+    pointer-events: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  #opticalScope svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  /* Crisp Hit Marker X */
+  #hitMarker {
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    width: 42px;
+    height: 42px;
+    transform: translate(-50%, -50%) scale(0.7);
+    z-index: 12;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.08s ease, transform 0.12s ease;
+  }
+  #hitMarker.show {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.08);
+  }
+  #hitMarker.crit line { stroke: var(--gold); stroke-width: 3.4; }
+
+  /* Floating Hit / Critical Score Banner */
+  #hitBanner {
+    position: fixed;
+    left: 50%;
+    top: 21%;
+    transform: translate(-50%, -10px) scale(0.92);
+    z-index: 14;
+    pointer-events: none;
+    text-align: center;
+    opacity: 0;
+    transition: opacity 0.18s ease, transform 0.22s ease;
+  }
+  #hitBanner.show {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+  #hitBanner .hb-main {
+    display: inline-block;
+    padding: 8px 22px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, rgba(15, 23, 42, 0.92), rgba(30, 41, 59, 0.88));
+    border: 2px solid var(--emerald);
+    color: #fff;
+    font-size: 22px;
+    font-weight: 900;
+    letter-spacing: 0.04em;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.55);
+  }
+  #hitBanner.crit .hb-main {
+    border-color: var(--gold);
+    background: linear-gradient(135deg, rgba(120, 53, 15, 0.94), rgba(24, 24, 27, 0.92));
+    color: #fef08a;
+    font-size: 26px;
+    text-shadow: 0 0 18px rgba(250, 204, 21, 0.75);
+  }
+  #hitBanner .hb-sub {
+    margin-top: 6px;
+    font-size: 14px;
+    font-weight: 700;
+    color: #e2e8f0;
+    text-shadow: 0 2px 6px rgba(0,0,0,0.85);
+  }
+
+  /* ===== In-Game HUD ===== */
+  #hudLayer {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    pointer-events: none;
+    padding: 14px 18px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .hud-top, .hud-bottom {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .hud-bottom { align-items: flex-end; }
+  .hud-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    backdrop-filter: blur(8px);
+    border-radius: 14px;
+    padding: 8px 14px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    pointer-events: auto;
+  }
+  .hud-stat { display: flex; flex-direction: column; }
+  .hud-stat .k { font-size: 11px; color: var(--muted); font-weight: 700; letter-spacing: 0.04em; }
+  .hud-stat .v { font-size: 20px; font-weight: 900; color: #fff; line-height: 1.15; }
+  .hud-stat .v.gold { color: var(--gold); }
+  .hud-stat .v.emerald { color: var(--emerald); }
+  .hud-stat .v.cyan { color: var(--cyan); }
+
+  .hud-btn {
+    pointer-events: auto;
+    border: 1px solid var(--border);
+    background: rgba(15, 23, 42, 0.85);
+    color: #fff;
+    border-radius: 10px;
+    padding: 8px 13px;
+    font-size: 13px;
+    font-weight: 800;
+    cursor: pointer;
+    transition: transform 0.1s, background 0.15s, border-color 0.15s;
+  }
+  .hud-btn:hover { background: rgba(30, 41, 59, 0.96); border-color: rgba(255,255,255,0.34); }
+  .hud-btn:active { transform: scale(0.95); }
+  .hud-btn.gold { background: linear-gradient(135deg, #f59e0b, #eab308); color: #111827; border-color: #fde047; }
+  .hud-btn.emerald { background: linear-gradient(135deg, #16a34a, #22c55e); color: #052e16; border-color: #86efac; }
+
+  .breath-bar-wrap {
+    width: 148px;
+    height: 10px;
+    background: rgba(255, 255, 255, 0.14);
+    border-radius: 999px;
+    overflow: hidden;
+    margin-top: 4px;
+  }
+  .breath-bar-fill {
+    height: 100%;
+    width: 100%;
+    background: linear-gradient(90deg, #38bdf8, #4ade80);
+    transition: width 0.08s linear;
+  }
+  .ammo-pips {
+    display: flex;
+    gap: 5px;
+    align-items: center;
+    margin-top: 4px;
+  }
+  .ammo-pip {
+    width: 10px;
+    height: 22px;
+    border-radius: 3px 3px 1px 1px;
+    background: linear-gradient(180deg, #fde047 0%, #d97706 100%);
+    box-shadow: 0 0 8px rgba(245, 200, 76, 0.4);
+  }
+  .ammo-pip.spent {
+    background: rgba(255, 255, 255, 0.14);
+    box-shadow: none;
+  }
+
+  .hud-controls-hint {
+    font-size: 12px;
+    color: #cbd5e1;
+    background: rgba(7, 13, 21, 0.72);
+    border: 1px solid var(--border);
+    padding: 6px 12px;
+    border-radius: 999px;
+  }
+  .tv-connected-pill {
+    background: rgba(22, 163, 74, 0.25);
+    border: 1px solid var(--emerald);
+    color: #bbf7d0;
+    padding: 5px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 800;
+  }
+
+  /* Standalone mobile touch buttons (shown on touch/narrow viewports in playing mode) */
+  #mobilePlayBtns {
+    position: fixed;
+    right: 14px;
+    bottom: 84px;
+    z-index: 11;
+    display: none;
+    flex-direction: column;
+    gap: 10px;
+    pointer-events: auto;
+  }
+  @media (max-width: 900px) {
+    #mobilePlayBtns.visible-mobile { display: flex; }
+    .hud-controls-hint { display: none; }
+  }
+  .mob-btn {
+    width: 68px;
+    height: 52px;
+    border-radius: 14px;
+    border: 1px solid rgba(255,255,255,0.22);
+    background: rgba(9, 17, 26, 0.85);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 800;
+  }
+  .mob-btn.fire {
+    width: 74px;
+    height: 74px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #f97316, #dc2626);
+    border: 2px solid #fde047;
+    font-size: 14px;
+  }
+
+  /* ===== HOME SCREEN ===== */
+  #homeOverlay {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    background: linear-gradient(180deg, rgba(6, 13, 21, 0.56) 0%, rgba(6, 13, 21, 0.14) 44%, rgba(6, 13, 21, 0.78) 100%);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 20px 28px 22px;
+  }
+  .home-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .logo-block {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .logo-badge {
+    width: 54px;
+    height: 54px;
+    border-radius: 16px;
+    background: radial-gradient(circle at 35% 30%, #1e4d3e, #0a1f1b);
+    border: 2px solid var(--gold);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 28px;
+    box-shadow: 0 0 22px rgba(245, 200, 76, 0.35);
+  }
+  .logo-title {
+    font-size: 28px;
+    font-weight: 900;
+    letter-spacing: -0.02em;
+    background: linear-gradient(90deg, #ffffff 0%, #fde68a 55%, #4ade80 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .logo-sub {
+    font-size: 13px;
+    color: #cbd5e1;
+    font-weight: 600;
+    margin-top: 2px;
+  }
+  .home-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .wallet-pill {
+    background: var(--panel-strong);
+    border: 1px solid rgba(245, 200, 76, 0.4);
+    border-radius: 12px;
+    padding: 8px 14px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    font-size: 14px;
+    font-weight: 800;
+  }
+  .wallet-pill .coin { color: var(--gold); }
+  .wallet-pill .best { color: var(--cyan); }
+
+  .home-center {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin: auto 0;
+  }
+  .section-row-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .section-row-head h2 {
+    font-size: 17px;
+    font-weight: 900;
+    letter-spacing: 0.02em;
+    color: #f1f5f9;
+    text-shadow: 0 2px 8px rgba(0,0,0,0.7);
+  }
+  .stage-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .stage-card {
+    background: rgba(9, 18, 28, 0.84);
+    border: 2px solid rgba(255, 255, 255, 0.14);
+    border-radius: 18px;
+    padding: 16px;
+    cursor: pointer;
+    transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    position: relative;
+    overflow: hidden;
+  }
+  .stage-card:hover { transform: translateY(-3px); border-color: rgba(255,255,255,0.42); }
+  .stage-card.selected {
+    border-color: var(--gold);
+    background: linear-gradient(160deg, rgba(22, 42, 54, 0.94), rgba(11, 20, 30, 0.94));
+    box-shadow: 0 0 0 2px rgba(245, 200, 76, 0.35), 0 14px 32px rgba(0, 0, 0, 0.52);
+  }
+  .stage-card .st-badge {
+    align-self: flex-start;
+    font-size: 10px;
+    font-weight: 900;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.12);
+    color: #e2e8f0;
+    letter-spacing: 0.06em;
+  }
+  .stage-card[data-id="forest"] .st-badge { background: rgba(34, 197, 94, 0.25); color: #86efac; }
+  .stage-card[data-id="savanna"] .st-badge { background: rgba(249, 115, 22, 0.28); color: #fdba74; }
+  .stage-card[data-id="alpine"] .st-badge { background: rgba(56, 189, 248, 0.28); color: #bae6fd; }
+  .stage-card[data-id="night"] .st-badge { background: rgba(16, 185, 129, 0.32); color: #6ee7b7; }
+  .stage-card .st-name { font-size: 18px; font-weight: 900; color: #fff; }
+  .stage-card .st-sub { font-size: 12px; color: var(--gold); font-weight: 700; }
+  .stage-card .st-desc { font-size: 12px; color: #cbd5e1; line-height: 1.45; min-height: 36px; }
+  .stage-card .st-meta {
+    margin-top: auto;
+    padding-top: 8px;
+    border-top: 1px solid rgba(255,255,255,0.1);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 11px;
+    font-weight: 700;
+    color: #e2e8f0;
+  }
+  .stage-card .st-animals {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+  }
+  .stage-card .st-goal {
+    flex-shrink: 0;
+    white-space: nowrap;
+    background: rgba(245, 200, 76, 0.16);
+    border: 1px solid rgba(245, 200, 76, 0.38);
+    color: var(--gold);
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 900;
+  }
+
+  .home-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 12px 18px;
+    backdrop-filter: blur(8px);
+  }
+  .home-equip-info {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    font-size: 13px;
+    color: #cbd5e1;
+  }
+  .home-equip-info strong { color: #fff; font-size: 15px; }
+  .cta-group { display: flex; gap: 12px; align-items: center; }
+  .big-cta {
+    border: none;
+    border-radius: 14px;
+    padding: 13px 28px;
+    font-size: 17px;
+    font-weight: 900;
+    cursor: pointer;
+    transition: transform 0.12s ease, box-shadow 0.15s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .big-cta:hover { transform: translateY(-2px); }
+  .big-cta:active { transform: scale(0.97); }
+  .big-cta.play {
+    background: linear-gradient(135deg, #f59e0b 0%, #facc15 100%);
+    color: #111827;
+    box-shadow: 0 8px 24px rgba(245, 158, 11, 0.42);
+  }
+  .big-cta.tv {
+    background: linear-gradient(135deg, #059669 0%, #22c55e 100%);
+    color: #032212;
+    box-shadow: 0 8px 24px rgba(34, 197, 94, 0.34);
+  }
+
+  /* ===== MODALS (TV QR Lobby, Armory/Encyclopedia, Result) ===== */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    background: rgba(3, 8, 15, 0.82);
+    backdrop-filter: blur(10px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+  }
+  .modal-card {
+    width: min(1080px, 96vw);
+    max-height: 92vh;
+    background: linear-gradient(160deg, #0d1a28 0%, #071019 100%);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 22px;
+    padding: 22px 26px;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72);
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    overflow: hidden;
+  }
+  .modal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid rgba(255,255,255,0.1);
+    padding-bottom: 12px;
+  }
+  .modal-head h2 { font-size: 22px; font-weight: 900; display: flex; align-items: center; gap: 10px; }
+
+  /* TV QR Lobby */
+  .tv-lobby-grid {
+    display: grid;
+    grid-template-columns: 280px 1fr;
+    gap: 28px;
+    align-items: center;
+  }
+  .qr-box {
+    background: #ffffff;
+    padding: 14px;
+    border-radius: 18px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.45);
+  }
+  .qr-box .qr-caption {
+    color: #0f172a;
+    font-size: 12px;
+    font-weight: 900;
+  }
+  .room-code-display {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    background: rgba(15, 23, 42, 0.9);
+    border: 2px solid var(--gold);
+    border-radius: 16px;
+    padding: 10px 22px;
+    margin: 6px 0 12px;
+  }
+  .room-code-display .rc-label { font-size: 13px; color: var(--muted); font-weight: 700; }
+  .room-code-display .rc-digits {
+    font-size: 42px;
+    font-weight: 900;
+    letter-spacing: 0.22em;
+    color: var(--gold);
+    font-variant-numeric: tabular-nums;
+  }
+  .tv-status-banner {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 16px;
+    border-radius: 12px;
+    background: rgba(251, 146, 60, 0.14);
+    border: 1px solid rgba(251, 146, 60, 0.45);
+    color: #fed7aa;
+    font-size: 14px;
+    font-weight: 800;
+    margin-bottom: 12px;
+  }
+  .tv-status-banner.connected {
+    background: rgba(34, 197, 94, 0.18);
+    border-color: var(--emerald);
+    color: #bbf7d0;
+  }
+  .tv-steps {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin: 10px 0 14px;
+  }
+  .tv-step {
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 12px;
+    padding: 10px 12px;
+    font-size: 12px;
+    line-height: 1.45;
+    color: #cbd5e1;
+  }
+  .tv-step strong { display: block; color: #fff; font-size: 13px; margin-bottom: 3px; }
+  .tv-url-bar {
+    font-family: monospace;
+    font-size: 12px;
+    color: var(--cyan);
+    background: rgba(2, 6, 23, 0.72);
+    border: 1px solid rgba(56, 189, 248, 0.3);
+    padding: 8px 12px;
+    border-radius: 10px;
+    word-break: break-all;
+    margin-bottom: 12px;
+  }
+
+  /* Shop & Encyclopedia Dual Showcase */
+  .armory-layout {
+    display: grid;
+    grid-template-columns: 1.12fr 0.88fr;
+    gap: 18px;
+    overflow: hidden;
+    min-height: 0;
+  }
+  .armory-col {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    overflow-y: auto;
+    padding-right: 4px;
+  }
+  .col-subhead {
+    font-size: 14px;
+    font-weight: 900;
+    color: var(--gold);
+    letter-spacing: 0.03em;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .weapon-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .weapon-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    background: rgba(255, 255, 255, 0.045);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 12px;
+    padding: 10px 13px;
+  }
+  .weapon-item .hud-btn {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .weapon-item.equipped {
+    border-color: var(--emerald);
+    background: rgba(34, 197, 94, 0.12);
+  }
+  .weapon-info h4 { font-size: 14px; font-weight: 900; display: flex; align-items: center; gap: 7px; }
+  .weapon-info .wtag {
+    font-size: 10px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(255,255,255,0.12);
+    color: #e2e8f0;
+  }
+  .weapon-info p { font-size: 11px; color: #94a3b8; margin-top: 3px; }
+  .upgrade-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+  .upg-card {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 12px;
+    padding: 9px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .upg-card .ut { font-size: 12px; font-weight: 900; }
+  .upg-card .ulv { font-size: 11px; color: var(--cyan); font-weight: 800; }
+  .upg-pips { display: flex; gap: 3px; }
+  .upg-pip { flex: 1; height: 5px; border-radius: 2px; background: rgba(255,255,255,0.14); }
+  .upg-pip.on { background: var(--gold); }
+
+  .ency-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .ency-card {
+    background: rgba(255, 255, 255, 0.045);
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    border-radius: 12px;
+    padding: 9px 11px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .ency-card.unlocked {
+    border-color: rgba(245, 200, 76, 0.45);
+    background: linear-gradient(135deg, rgba(30, 41, 59, 0.8), rgba(15, 23, 42, 0.9));
+  }
+  .ency-card.locked { opacity: 0.62; }
+  .ency-ico {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    background: rgba(255,255,255,0.08);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 22px;
+    flex-shrink: 0;
+  }
+  .ency-card.locked .ency-ico { filter: grayscale(1) brightness(0.45); }
+  .ency-meta h4 { font-size: 13px; font-weight: 900; }
+  .ency-meta .em-sub { font-size: 11px; color: #94a3b8; margin-top: 2px; }
+  .ency-meta .em-stat { font-size: 11px; color: var(--emerald); font-weight: 800; margin-top: 2px; }
+
+  /* Round Result Modal */
+  .result-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+    margin: 8px 0;
+  }
+  .res-box {
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 14px;
+    padding: 14px;
+    text-align: center;
+  }
+  .res-box .rk { font-size: 12px; color: var(--muted); font-weight: 700; }
+  .res-box .rv { font-size: 26px; font-weight: 900; margin-top: 4px; color: #fff; }
+  .res-box .rv.gold { color: var(--gold); }
+
+  /* ===== SMARTPHONE WIRELESS SNIPER CONTROLLER UI ===== */
+  body.controller-mode {
+    background: radial-gradient(circle at 20% 10%, #132833 0%, #060b12 72%);
+  }
+  #controllerRoot {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 60;
+  }
+  .ctrl-shell {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    padding: 8px 12px;
+    gap: 8px;
+  }
+  .ctrl-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    background: rgba(9, 17, 26, 0.9);
+    border: 1px solid rgba(255,255,255,0.14);
+    border-radius: 14px;
+    padding: 6px 10px;
+    flex-shrink: 0;
+  }
+  .ctrl-brand { display: flex; align-items: center; gap: 7px; flex-shrink: 0; min-width: 0; max-width: 175px; }
+  .ctrl-dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    background: var(--amber);
+    box-shadow: 0 0 10px var(--amber);
+    flex-shrink: 0;
+  }
+  .ctrl-dot.connected { background: var(--emerald); box-shadow: 0 0 12px var(--emerald); }
+  .ctrl-title { font-size: 11px; font-weight: 900; letter-spacing: 0.06em; color: var(--gold); white-space: nowrap; }
+  .ctrl-sub { font-size: 10px; color: #cbd5e1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 152px; }
+
+  .ctrl-telemetry {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: nowrap;
+    overflow: hidden;
+    flex-shrink: 1;
+  }
+  .ctrl-pill {
+    background: rgba(255,255,255,0.07);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 8px;
+    padding: 4px 7px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .ctrl-pill span { color: var(--muted); font-size: 10px; white-space: nowrap; }
+  .ctrl-pill strong { color: #fff; font-weight: 900; font-size: 11px; white-space: nowrap; }
+
+  .ctrl-remote-bar { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+  .ctrl-mini-btn {
+    border: 1px solid rgba(255,255,255,0.18);
+    background: rgba(30, 41, 59, 0.85);
+    color: #f8fafc;
+    border-radius: 8px;
+    padding: 6px 8px;
+    font-size: 11px;
+    font-weight: 800;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .ctrl-pad-stage-pill {
+    position: absolute;
+    top: 10px;
+    left: 12px;
+    background: rgba(7, 16, 24, 0.78);
+    border: 1px solid rgba(56, 189, 248, 0.36);
+    color: #e0f2fe;
+    font-size: 11px;
+    font-weight: 800;
+    padding: 4px 10px;
+    border-radius: 999px;
+    pointer-events: none;
+  }
+  .ctrl-mini-btn.primary { background: linear-gradient(135deg, #16a34a, #22c55e); color: #052e16; border-color: #86efac; }
+
+  .ctrl-deck {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 1.18fr 1fr;
+    gap: 10px;
+  }
+  .ctrl-left, .ctrl-right {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 0;
+  }
+  .ctrl-touchpad {
+    flex: 1;
+    min-height: 150px;
+    position: relative;
+    border-radius: 18px;
+    background: radial-gradient(circle at 50% 50%, #102530 0%, #07111a 100%);
+    border: 2px solid rgba(56, 189, 248, 0.34);
+    overflow: hidden;
+    touch-action: none;
+    box-shadow: inset 0 0 36px rgba(0, 0, 0, 0.65);
+  }
+  .ctrl-pad-grid {
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(56, 189, 248, 0.1) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(56, 189, 248, 0.1) 1px, transparent 1px);
+    background-size: 28px 28px;
+    pointer-events: none;
+  }
+  .ctrl-pad-crosshair {
+    position: absolute;
+    left: 50%; top: 50%;
+    width: 66px; height: 66px;
+    margin: -33px 0 0 -33px;
+    border: 1.5px solid rgba(245, 200, 76, 0.45);
+    border-radius: 50%;
+    pointer-events: none;
+  }
+  .ctrl-pad-crosshair::before, .ctrl-pad-crosshair::after {
+    content: '';
+    position: absolute;
+    background: rgba(245, 200, 76, 0.45);
+  }
+  .ctrl-pad-crosshair::before { left: 50%; top: -12px; bottom: -12px; width: 1.5px; }
+  .ctrl-pad-crosshair::after { top: 50%; left: -12px; right: -12px; height: 1.5px; }
+  .ctrl-pad-dot {
+    position: absolute;
+    left: 50%; top: 50%;
+    width: 34px; height: 34px;
+    margin: -17px 0 0 -17px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(245, 200, 76, 0.9), rgba(245, 200, 76, 0.15));
+    border: 2px solid var(--gold);
+    opacity: 0.4;
+    pointer-events: none;
+    transition: opacity 0.12s;
+  }
+  .ctrl-pad-dot.active { opacity: 1; box-shadow: 0 0 18px var(--gold); }
+  .ctrl-pad-label {
+    position: absolute;
+    left: 12px;
+    bottom: 10px;
+    pointer-events: none;
+  }
+  .ctrl-pad-title { font-size: 13px; font-weight: 900; color: #e2e8f0; }
+  .ctrl-pad-hint { font-size: 11px; color: #94a3b8; }
+  .ctrl-hit-toast {
+    position: absolute;
+    top: 10px;
+    right: 12px;
+    background: rgba(245, 158, 11, 0.96);
+    color: #111827;
+    font-weight: 900;
+    font-size: 12px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.45);
+    white-space: nowrap;
+  }
+
+  .ctrl-gyro-bar {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    background: rgba(9, 17, 26, 0.9);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 12px;
+    padding: 6px 9px;
+    flex-shrink: 0;
+  }
+  .ctrl-chip-btn {
+    border: 1px solid rgba(255,255,255,0.2);
+    background: rgba(30, 41, 59, 0.85);
+    color: #f8fafc;
+    border-radius: 9px;
+    padding: 7px 10px;
+    font-size: 11px;
+    font-weight: 800;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .ctrl-chip-btn.active {
+    background: rgba(34, 197, 94, 0.25);
+    border-color: var(--emerald);
+    color: #bbf7d0;
+  }
+  .ctrl-sens-wrap {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 11px;
+    color: #cbd5e1;
+    min-width: 110px;
+  }
+  .ctrl-sens-wrap input { flex: 1; accent-color: var(--gold); }
+
+  .ctrl-aux-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+  }
+  .ctrl-action-btn {
+    border: 1.5px solid rgba(255,255,255,0.18);
+    background: linear-gradient(160deg, rgba(24, 39, 56, 0.94), rgba(11, 20, 30, 0.96));
+    color: #fff;
+    border-radius: 14px;
+    padding: 9px 10px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    cursor: pointer;
+    transition: transform 0.08s, border-color 0.12s;
+  }
+  .ctrl-action-btn:active { transform: scale(0.95); }
+  .ctrl-action-btn .ico { font-size: 19px; line-height: 1; }
+  .ctrl-action-btn .lbl { font-size: 13px; font-weight: 900; }
+  .ctrl-action-btn .sub { font-size: 10px; color: #94a3b8; font-weight: 700; }
+  .ctrl-action-btn.zoom { border-color: rgba(56, 189, 248, 0.5); }
+  .ctrl-action-btn.breath { border-color: rgba(74, 222, 128, 0.5); }
+  .ctrl-action-btn.breath.active {
+    background: linear-gradient(160deg, rgba(14, 116, 144, 0.92), rgba(15, 23, 42, 0.96));
+    border-color: var(--cyan);
+    box-shadow: 0 0 18px rgba(56, 189, 248, 0.55);
+  }
+  .ctrl-action-btn.reload { border-color: rgba(245, 200, 76, 0.45); }
+
+  .ctrl-fire-btn {
+    flex: 1;
+    min-height: 86px;
+    position: relative;
+    border-radius: 20px;
+    border: 3px solid #fde047;
+    background: radial-gradient(circle at 50% 30%, #f97316 0%, #dc2626 65%, #991b1b 100%);
+    color: #fff;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    cursor: pointer;
+    box-shadow: 0 10px 28px rgba(220, 38, 38, 0.52), inset 0 2px 12px rgba(255, 255, 255, 0.35);
+    transition: transform 0.06s ease, box-shadow 0.08s ease;
+  }
+  .ctrl-fire-btn.pressed, .ctrl-fire-btn:active {
+    transform: scale(0.95);
+    box-shadow: 0 2px 12px rgba(220, 38, 38, 0.7), inset 0 4px 16px rgba(0, 0, 0, 0.4);
+  }
+  .ctrl-fire-btn .fire-ico { font-size: 26px; line-height: 1; }
+  .ctrl-fire-btn .fire-main { font-size: 20px; font-weight: 900; letter-spacing: 0.06em; text-shadow: 0 2px 8px rgba(0,0,0,0.5); }
+  .ctrl-fire-btn .fire-sub { font-size: 11px; color: #fef08a; font-weight: 800; }
+
+  .ctrl-room-modal {
+    position: fixed; inset: 0; z-index: 80;
+    background: rgba(2, 6, 14, 0.85);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .ctrl-room-card {
+    background: #0d1a28; border: 1px solid var(--gold); border-radius: 18px;
+    padding: 20px 24px; width: 290px; display: flex; flex-direction: column; gap: 12px; text-align: center;
+  }
+  .ctrl-room-card input {
+    font-size: 28px; font-weight: 900; letter-spacing: 0.25em; text-align: center;
+    padding: 10px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.25);
+    background: #071019; color: var(--gold);
+  }
+  .ctrl-room-actions { display: flex; gap: 8px; justify-content: center; }
+
+  /* Responsive Portrait Phone Controller & Narrow Screens */
+  @media (max-width: 960px) {
+    .stage-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .armory-layout { grid-template-columns: 1fr; overflow-y: auto; }
+    .tv-lobby-grid { grid-template-columns: 1fr; justify-items: center; }
+  }
+  @media (max-width: 640px) and (orientation: portrait) {
+    .ctrl-topbar { flex-wrap: wrap; }
+    .ctrl-telemetry { width: 100%; justify-content: space-between; }
+    .ctrl-remote-bar { width: 100%; justify-content: space-between; }
+    .ctrl-deck { grid-template-columns: 1fr; grid-template-rows: 1.05fr 0.95fr; }
+    .home-footer { flex-direction: column; align-items: stretch; }
+    .cta-group { justify-content: stretch; }
+    .big-cta { flex: 1; justify-content: center; font-size: 15px; padding: 12px 14px; }
+  }
+</style>
+</head>
+<body>
+  <!-- Dedicated Phone Wireless Sniper Controller Root -->
+  <div id="controllerRoot" class="hidden"></div>
+
+  <!-- Main TV / Desktop / Standalone 3D Game App -->
+  <div id="gameApp">
+    <canvas id="glCanvas"></canvas>
+    <div id="nvFilterOverlay" class="hidden"></div>
+    <div id="breathVignette"></div>
+
+    <!-- Bullet Cam Cinema Bars -->
+    <div id="bulletCamBars">
+      <div class="bar"><span class="bc-tag">★ BULLET CAM · SLOW MOTION ★</span></div>
+      <div class="bar"><span class="bc-tag" id="bulletCamSub">CRITICAL LONG SHOT</span></div>
+    </div>
+
+    <!-- 1x Hip Reticle -->
+    <div id="hipReticle" class="hidden">
+      <div class="arc"></div>
+      <div class="dot"></div>
+    </div>
+
+    <!-- 4x / 8x / 12x Precision Optical Scope SVG -->
+    <div id="opticalScope" class="hidden">
+      <svg viewBox="0 0 1280 720" preserveAspectRatio="xMidYMid slice">
+        <defs>
+          <mask id="scopeMask">
+            <rect width="1280" height="720" fill="white" />
+            <circle cx="640" cy="360" r="286" fill="black" />
+          </mask>
+          <radialGradient id="lensTint" cx="50%" cy="50%" r="50%">
+            <stop offset="76%" stop-color="rgba(0,0,0,0)" />
+            <stop offset="94%" stop-color="rgba(0,0,0,0.42)" />
+            <stop offset="100%" stop-color="rgba(0,0,0,0.92)" />
+          </radialGradient>
+        </defs>
+        <!-- Dark scope outer body -->
+        <rect width="1280" height="720" fill="rgba(4,7,11,0.96)" mask="url(#scopeMask)" />
+        <!-- Lens optical depth -->
+        <circle cx="640" cy="360" r="286" fill="url(#lensTint)" />
+        <!-- Outer metallic scope bezel -->
+        <circle cx="640" cy="360" r="287" fill="none" stroke="#1e293b" stroke-width="10" />
+        <circle id="scopeRingGlow" cx="640" cy="360" r="282" fill="none" stroke="rgba(148,163,184,0.48)" stroke-width="2" />
+
+        <!-- Precision Mil-Dot Crosshair -->
+        <g id="reticleGroup" stroke="#0f172a" stroke-width="2.2">
+          <!-- Thick outer posts -->
+          <line x1="356" y1="360" x2="500" y2="360" stroke-width="4.5" />
+          <line x1="780" y1="360" x2="924" y2="360" stroke-width="4.5" />
+          <line x1="640" y1="76" x2="640" y2="220" stroke-width="4.5" />
+          <line x1="640" y1="500" x2="640" y2="644" stroke-width="4.5" />
+          <!-- Fine inner stadia hairlines -->
+          <line x1="500" y1="360" x2="780" y2="360" stroke-width="1.35" />
+          <line x1="640" y1="220" x2="640" y2="500" stroke-width="1.35" />
+          <!-- Mil-Dots Horizontal -->
+          <circle cx="540" cy="360" r="2.6" fill="#0f172a" />
+          <circle cx="580" cy="360" r="2.6" fill="#0f172a" />
+          <circle cx="610" cy="360" r="2.2" fill="#0f172a" />
+          <circle cx="670" cy="360" r="2.2" fill="#0f172a" />
+          <circle cx="700" cy="360" r="2.6" fill="#0f172a" />
+          <circle cx="740" cy="360" r="2.6" fill="#0f172a" />
+          <!-- Mil-Dots Vertical (Ballistic Drop Ticks) -->
+          <line x1="632" y1="280" x2="648" y2="280" stroke-width="1.5" />
+          <line x1="634" y1="320" x2="646" y2="320" stroke-width="1.5" />
+          <line x1="634" y1="400" x2="646" y2="400" stroke-width="1.6" />
+          <line x1="630" y1="435" x2="650" y2="435" stroke-width="1.6" />
+          <line x1="626" y1="470" x2="654" y2="470" stroke-width="1.6" />
+        </g>
+
+        <!-- Illuminated Center Target Dot & Lock Diamond -->
+        <circle id="scopeCenterDot" cx="640" cy="360" r="3.2" fill="#ef4444" />
+        <polygon id="scopeLockDiamond" points="640,342 658,360 640,378 622,360" fill="none" stroke="#facc15" stroke-width="2.2" opacity="0" />
+
+        <!-- In-Scope Telemetry Readouts -->
+        <g font-family="monospace" font-weight="bold" font-size="16">
+          <text id="scopeRangeText" x="708" y="346" fill="#38bdf8">72m</text>
+          <text id="scopeTargetTag" x="708" y="378" fill="#facc15" font-size="14"></text>
+          <text id="scopeZoomText" x="502" y="346" fill="#e2e8f0">4x</text>
+          <text id="scopeWindText" x="592" y="554" fill="#a7f3d0" font-size="15">WIND → 1.2m/s</text>
+        </g>
+      </svg>
+    </div>
+
+    <!-- Hit Marker X -->
+    <svg id="hitMarker" viewBox="0 0 42 42">
+      <line x1="7" y1="7" x2="16" y2="16" stroke="#ffffff" stroke-width="2.8" stroke-linecap="round" />
+      <line x1="35" y1="7" x2="26" y2="16" stroke="#ffffff" stroke-width="2.8" stroke-linecap="round" />
+      <line x1="7" y1="35" x2="16" y2="26" stroke="#ffffff" stroke-width="2.8" stroke-linecap="round" />
+      <line x1="35" y1="35" x2="26" y2="26" stroke="#ffffff" stroke-width="2.8" stroke-linecap="round" />
+    </svg>
+
+    <!-- Floating Hit / Critical Score Banner -->
+    <div id="hitBanner">
+      <div class="hb-main" id="hitBannerMain">🎯 CRITICAL SHOT! +520</div>
+      <div class="hb-sub" id="hitBannerSub">꽃사슴 · 78m · 2 COMBO</div>
+    </div>
+
+    <!-- In-Game HUD -->
+    <div id="hudLayer" class="hidden">
+      <div class="hud-top">
+        <div class="hud-card">
+          <div class="hud-stat">
+            <span class="k" id="hudStageName">에메랄드 소나무 숲</span>
+            <span class="v emerald" id="hudTargetProgress">0 / 7 마리</span>
+          </div>
+          <div class="hud-stat">
+            <span class="k">남은 시간</span>
+            <span class="v" id="hudTime">95s</span>
+          </div>
+          <div class="hud-stat">
+            <span class="k">바람</span>
+            <span class="v cyan" id="hudWind">→ 1.2 m/s</span>
+          </div>
+        </div>
+
+        <div class="hud-card hud-score-card">
+          <div class="hud-stat">
+            <span class="k">점수</span>
+            <span class="v gold" id="hudScore">0</span>
+          </div>
+          <div class="hud-stat">
+            <span class="k">콤보</span>
+            <span class="v" id="hudCombo">x0</span>
+          </div>
+          <div class="hud-stat">
+            <span class="k">보유 코인</span>
+            <span class="v gold" id="hudCoins">750</span>
+          </div>
+        </div>
+
+        <div style="display:flex; gap:8px; align-items:center;">
+          <span class="tv-connected-pill hidden" id="hudTvBadge">📱 폰 컨트롤러 연결 · --ms</span>
+          <button class="hud-btn" id="btnHudTv">📺 TV 연결</button>
+          <button class="hud-btn" id="btnHudMute">🔊</button>
+          <button class="hud-btn" id="btnHudHome">🏠 홈</button>
+        </div>
+      </div>
+
+      <div class="hud-bottom">
+        <div class="hud-card">
+          <div class="hud-stat">
+            <span class="k">레이저 거리계</span>
+            <span class="v cyan" id="hudRange">68m</span>
+          </div>
+          <div class="hud-stat">
+            <span class="k">🫁 숨 참기 (Shift)</span>
+            <div class="breath-bar-wrap"><div class="breath-bar-fill" id="hudBreathFill"></div></div>
+          </div>
+        </div>
+
+        <div class="hud-controls-hint">
+          조준: 마우스 이동 · 발사: 좌클릭 · 줌(1x/4x/8x): 우클릭 / Z · 숨참기: Shift · 장전: R
+        </div>
+
+        <div class="hud-card">
+          <div class="hud-stat">
+            <span class="k" id="hudWeaponName">클래식 볼트액션</span>
+            <div class="ammo-pips" id="hudAmmoPips"></div>
+          </div>
+          <div class="hud-stat">
+            <span class="k">배율</span>
+            <span class="v gold" id="hudZoom">1x</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Standalone Mobile Touch Play Controls -->
+    <div id="mobilePlayBtns">
+      <button class="mob-btn" id="mobZoomBtn">🔍 줌</button>
+      <button class="mob-btn" id="mobBreathBtn">🫁 숨참기</button>
+      <button class="mob-btn" id="mobReloadBtn">🔄 장전</button>
+      <button class="mob-btn fire" id="mobFireBtn">💥 발사</button>
+    </div>
+
+    <!-- HOME SCREEN OVERLAY -->
+    <div id="homeOverlay">
+      <div class="home-header">
+        <div class="logo-block">
+          <div class="logo-badge">🎯</div>
+          <div>
+            <div class="logo-title">WILD SNIPER HUNTER 3D</div>
+            <div class="logo-sub">거실 스마트TV 대화면 + 스마트폰 무선 저격총 컨트롤러 · 건전 아케이드 자연 사냥</div>
+          </div>
+        </div>
+
+        <div class="home-actions">
+          <div class="wallet-pill">
+            <span class="coin">🪙 <strong id="homeCoins">750</strong> 코인</span>
+            <span class="best">🏆 최고 <strong id="homeBestScore">0</strong>점</span>
+          </div>
+          <button class="hud-btn gold" id="btnOpenArmory">🛒 총기 상점 & 도감</button>
+          <button class="hud-btn" id="btnPerfToggle">⚡ TV 60fps: 자동</button>
+          <button class="hud-btn" id="btnHomeMute">🔊 소리 ON</button>
+        </div>
+      </div>
+
+      <div class="home-center">
+        <div class="section-row-head">
+          <h2>🌍 4개 3D 자연 사냥터 선택 (클릭 시 3D 배경 실시간 미리보기)</h2>
+          <span class="tv-connected-pill hidden" id="homeTvConnectedPill">📱 무선 폰 컨트롤러 연결됨</span>
+        </div>
+        <div class="stage-grid" id="stageGrid"></div>
+      </div>
+
+      <div class="home-footer">
+        <div class="home-equip-info">
+          <div>장착 저격총: <strong id="homeWeaponLabel">클래식 볼트액션</strong></div>
+          <div>도감 수집: <strong id="homeEncyCount">0 / 10종</strong></div>
+          <div>총 사냥 성공: <strong id="homeTotalHunts">0회</strong></div>
+        </div>
+        <div class="cta-group">
+          <button class="big-cta tv" id="btnOpenTvMode">📺 TV 모드 (폰 연결)</button>
+          <button class="big-cta play" id="btnStartHunt">🎯 사냥 시작</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- TV MODE QR LOBBY MODAL -->
+    <div id="tvLobbyModal" class="modal-backdrop hidden">
+      <div class="modal-card" style="max-width: 860px;">
+        <div class="modal-head">
+          <h2>📺 TV 모드 — 스마트폰 무선 저격총 컨트롤러 연결</h2>
+          <button class="hud-btn" id="btnCloseTvModal">✕ 닫기</button>
+        </div>
+
+        <div class="tv-lobby-grid">
+          <div class="qr-box">
+            <div id="tvQrMount"></div>
+            <div class="qr-caption">스마트폰 카메라로 QR 스캔</div>
+          </div>
+
+          <div>
+            <div class="tv-status-banner" id="tvLobbyStatus">
+              <span>📡</span>
+              <span id="tvLobbyStatusText">스마트폰 연결 대기 중...</span>
+              <span id="tvLobbyLatency" style="margin-left:auto; font-family:monospace;"></span>
+            </div>
+
+            <div class="room-code-display">
+              <span class="rc-label">4자리 방 번호</span>
+              <span class="rc-digits" id="tvRoomDigits">----</span>
+            </div>
+
+            <div class="tv-url-bar" id="tvJoinUrl">http://localhost/?ctrl=----</div>
+
+            <div class="tv-steps">
+              <div class="tv-step"><strong>① QR 스캔 / 접속</strong>폰 카메라로 왼쪽 QR을 비추거나 주소창에 방 번호 접속</div>
+              <div class="tv-step"><strong>② 총처럼 들고 조준</strong>가로 모드 자이로 기울기 + 터치패드 미세 조준 동시 지원</div>
+              <div class="tv-step"><strong>③ 리모컨 없이 끝까지</strong>폰에서 코스 선택·줌·숨참기·진동 발사·재도전 100% 조작!</div>
+            </div>
+
+            <div style="display:flex; gap:10px; flex-wrap:wrap;">
+              <button class="big-cta play" id="btnTvStartNow" style="padding:10px 22px; font-size:15px;">🎯 TV 대화면 사냥 시작</button>
+              <button class="hud-btn" id="btnTvNewRoom">🔄 새 방 번호</button>
+              <a class="hud-btn emerald" id="btnOpenCtrlTab" target="_blank" rel="noopener" style="text-decoration:none;">📱 새 탭에서 폰 컨트롤러 열기</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ARMORY (SHOP & UPGRADES) + ANIMAL ENCYCLOPEDIA MODAL -->
+    <div id="armoryModal" class="modal-backdrop hidden">
+      <div class="modal-card">
+        <div class="modal-head">
+          <h2>🛒 저격총 상점 · 업그레이드 & 📖 야생 동물 도감</h2>
+          <div style="display:flex; align-items:center; gap:12px;">
+            <span style="color:var(--gold); font-weight:900; font-size:16px;">🪙 <span id="armoryCoins">750</span> 코인</span>
+            <button class="hud-btn" id="btnCloseArmory">✕ 닫기</button>
+          </div>
+        </div>
+
+        <div class="armory-layout">
+          <div class="armory-col">
+            <div class="col-subhead"><span>🔫 저격총 무기고 (5종)</span><span style="color:var(--muted); font-size:12px;">코인 구매 · 즉시 장착</span></div>
+            <div class="weapon-list" id="weaponList"></div>
+
+            <div class="col-subhead" style="margin-top:6px;"><span>⚙️ 정밀 부품 업그레이드 (Lv.1-5)</span></div>
+            <div class="upgrade-grid" id="upgradeGrid"></div>
+          </div>
+
+          <div class="armory-col">
+            <div class="col-subhead"><span>📖 야생 동물 도감</span><span id="encyProgressBadge" style="color:var(--emerald);">0 / 10 해금</span></div>
+            <div class="ency-grid" id="encyGrid"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ROUND RESULT MODAL -->
+    <div id="resultModal" class="modal-backdrop hidden">
+      <div class="modal-card" style="max-width: 720px; text-align:center;">
+        <div style="font-size: 42px;" id="resEmoji">🏆</div>
+        <h2 id="resTitle" style="font-size: 28px; font-weight:900; color:var(--gold);">사냥 미션 클리어!</h2>
+        <p id="resSub" style="color:#cbd5e1; font-size:14px;">에메랄드 소나무 숲 완주</p>
+
+        <div class="result-grid">
+          <div class="res-box"><div class="rk">최종 점수</div><div class="rv gold" id="resScore">0</div></div>
+          <div class="res-box"><div class="rk">획득 코인</div><div class="rv" id="resCoins">+0</div></div>
+          <div class="res-box"><div class="rk">명중률</div><div class="rv" id="resAcc">0%</div></div>
+          <div class="res-box"><div class="rk">크리티컬 / 콤보</div><div class="rv" id="resCrit">0 / x0</div></div>
+        </div>
+
+        <div style="display:flex; gap:12px; justify-content:center; flex-wrap:wrap; margin-top:8px;">
+          <button class="big-cta play" id="btnResNext">다음 코스 ▶</button>
+          <button class="hud-btn" id="btnResRetry" style="padding:12px 20px; font-size:15px;">🔄 다시 도전</button>
+          <button class="hud-btn gold" id="btnResShop" style="padding:12px 20px; font-size:15px;">🛒 무기 상점</button>
+          <button class="hud-btn" id="btnResHome" style="padding:12px 20px; font-size:15px;">🏠 홈으로</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script type="module">
+import { SniperWorld3D, STAGE_CONFIGS, ANIMAL_SPECIES } from './world_3d.js';
+import { SniperGameCore, WEAPONS, UPGRADE_TRACKS } from './game_core.js';
+import { SniperAudio } from './audio_sfx.js';
+import { RemoteSyncHost, generateQRCodeSVG } from './remote_sync.js';
+import { mountPhoneController } from './controller_ui.js';
+
+// Register offline PWA service worker quietly (scoped to ./ so parent app SW is untouched)
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+  navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
+}
+
+// Check if opened as Smartphone Wireless Sniper Controller (?ctrl=4821)
+const params = new URLSearchParams(location.search);
+if (params.has('ctrl')) {
+  mountPhoneController(params.get('ctrl') || '');
+} else {
+  bootMainGame();
+}
+
+function bootMainGame() {
+  const canvas = document.getElementById('glCanvas');
+  const world = new SniperWorld3D(canvas);
+  const audio = new SniperAudio();
+
+  const elHome = document.getElementById('homeOverlay');
+  const elHud = document.getElementById('hudLayer');
+  const elHipReticle = document.getElementById('hipReticle');
+  const elOpticalScope = document.getElementById('opticalScope');
+  const elNvFilter = document.getElementById('nvFilterOverlay');
+  const elBreathVig = document.getElementById('breathVignette');
+  const elBulletBars = document.getElementById('bulletCamBars');
+  const elBulletSub = document.getElementById('bulletCamSub');
+  const elHitMarker = document.getElementById('hitMarker');
+  const elHitBanner = document.getElementById('hitBanner');
+  const elHitBannerMain = document.getElementById('hitBannerMain');
+  const elHitBannerSub = document.getElementById('hitBannerSub');
+  const elMobBtns = document.getElementById('mobilePlayBtns');
+
+  const elTvModal = document.getElementById('tvLobbyModal');
+  const elArmoryModal = document.getElementById('armoryModal');
+  const elResultModal = document.getElementById('resultModal');
+
+  let hitMarkerTimer = null;
+  let hitBannerTimer = null;
+  let lastHudSyncAt = 0;
+
+  const tvHost = new RemoteSyncHost({
+    onStatus: ({ text, connected, roomCode }) => {
+      document.getElementById('tvLobbyStatusText').textContent = text;
+      document.getElementById('tvLobbyStatus').classList.toggle('connected', !!connected);
+      document.getElementById('hudTvBadge').classList.toggle('hidden', !connected);
+      document.getElementById('homeTvConnectedPill').classList.toggle('hidden', !connected);
+      if (roomCode) updateTvQrUI(roomCode);
+    },
+    onConnect: () => {
+      audio.playFanfare();
+      broadcastHudToPhone(true);
+    },
+    onLatency: (ms) => {
+      document.getElementById('tvLobbyLatency').textContent = `${ms}ms`;
+      document.getElementById('hudTvBadge').textContent = `📱 폰 컨트롤러 연결 · ${ms}ms`;
+    },
+    onCommand: (cmd) => handleRemoteCommand(cmd)
+  });
+
+  const game = new SniperGameCore(world, audio, {
+    onModeChange: (mode) => {
+      elHome.classList.toggle('hidden', mode !== 'home');
+      elHud.classList.toggle('hidden', mode !== 'playing');
+      elMobBtns.classList.toggle('visible-mobile', mode === 'playing');
+      if (mode !== 'playing') {
+        elHipReticle.classList.add('hidden');
+        elOpticalScope.classList.add('hidden');
+        elNvFilter.classList.add('hidden');
+        elBreathVig.classList.remove('active');
+        elBulletBars.classList.remove('active');
+      }
+      if (mode === 'home') {
+        elResultModal.classList.add('hidden');
+        refreshHomeUI();
+      }
+      broadcastHudToPhone(true);
+    },
+    onHudUpdate: (snap) => {
+      renderHud(snap);
+      const now = performance.now();
+      if (tvHost.connected && now - lastHudSyncAt > 140) {
+        lastHudSyncAt = now;
+        tvHost.sendState({ type: 'hud', ...snap });
+      }
+    },
+    onHit: (popup) => {
+      elHitMarker.classList.toggle('crit', !!popup.isCrit);
+      elHitMarker.classList.add('show');
+      if (hitMarkerTimer) clearTimeout(hitMarkerTimer);
+      hitMarkerTimer = setTimeout(() => elHitMarker.classList.remove('show'), 260);
+
+      elHitBanner.classList.toggle('crit', !!(popup.isCrit || popup.isLegend));
+      elHitBannerMain.textContent = popup.isLegend
+        ? `🏆 전설의 황금 사슴 포획! +${popup.points}`
+        : popup.isCrit
+        ? `💥 CRITICAL SHOT! +${popup.points}`
+        : `🎯 명중! +${popup.points}`;
+      elHitBannerSub.textContent = `${popup.emoji} ${popup.speciesName} · ${popup.distance}m · +${popup.coins} 코인${popup.combo > 1 ? ` · 🔥 ${popup.combo} COMBO` : ''}`;
+      elBulletSub.textContent = `${popup.speciesName} · ${popup.distance}m · +${popup.points} PTS`;
+      elHitBanner.classList.add('show');
+      if (hitBannerTimer) clearTimeout(hitBannerTimer);
+      hitBannerTimer = setTimeout(() => elHitBanner.classList.remove('show'), 1450);
+
+      if (tvHost.connected) {
+        tvHost.sendState({ type: 'hit', ...popup });
+      }
+    },
+    onRoundEnd: (sum) => {
+      document.getElementById('resEmoji').textContent = sum.cleared ? '🏆' : '⏱️';
+      document.getElementById('resTitle').textContent = sum.cleared ? '사냥 미션 클리어!' : '제한 시간 종료!';
+      document.getElementById('resSub').textContent = `${sum.stageName} · ${sum.huntedCount}/${sum.targetCount}마리 포획`;
+      document.getElementById('resScore').textContent = sum.score.toLocaleString();
+      document.getElementById('resCoins').textContent = `+${sum.roundCoins.toLocaleString()}`;
+      document.getElementById('resAcc').textContent = `${sum.accuracy}%`;
+      document.getElementById('resCrit').textContent = `${sum.critsCount} / x${sum.bestCombo}`;
+      elResultModal.classList.remove('hidden');
+      broadcastHudToPhone(true);
+    }
+  });
+
+  function broadcastHudToPhone(force = false) {
+    if (!tvHost.connected && !force) return;
+    tvHost.sendState({ type: 'hud', ...game.getHudSnapshot() });
+  }
+
+  function handleRemoteCommand(cmd) {
+    if (!cmd || !cmd.type) return;
+    audio.unlock();
+    switch (cmd.type) {
+      case 'aim':
+        if (game.mode === 'playing') {
+          game.applyAimDelta(cmd.dx || 0, cmd.dy || 0);
+        }
+        break;
+      case 'recenter':
+        world.yaw = 0;
+        world.pitch = -0.06;
+        break;
+      case 'zoom':
+        if (game.mode === 'playing') game.cycleZoom();
+        break;
+      case 'breath':
+        if (game.mode === 'playing') game.setBreathHold(!!cmd.active);
+        break;
+      case 'fire':
+        if (game.mode === 'playing') {
+          game.fire();
+        } else {
+          // Pressing trigger on Home/Lobby starts the hunt immediately!
+          elTvModal.classList.add('hidden');
+          elResultModal.classList.add('hidden');
+          game.startStage(game.stageIndex);
+        }
+        break;
+      case 'reload':
+        if (game.mode === 'playing') game.reload();
+        break;
+      case 'stage_delta':
+        game.selectStage(game.stageIndex + (cmd.delta || 1));
+        renderStageCards();
+        broadcastHudToPhone(true);
+        break;
+      case 'start_or_restart':
+        elTvModal.classList.add('hidden');
+        elResultModal.classList.add('hidden');
+        elArmoryModal.classList.add('hidden');
+        game.startStage(game.stageIndex);
+        break;
+      case 'go_home':
+        elTvModal.classList.add('hidden');
+        elResultModal.classList.add('hidden');
+        elArmoryModal.classList.add('hidden');
+        game.returnHome();
+        break;
+    }
+  }
+
+  function updateTvQrUI(roomCode) {
+    const cleanPath = location.pathname.replace(/index\.html$/i, '');
+    const normalizedPath = cleanPath.endsWith('/') ? cleanPath : `${cleanPath}/`;
+    const joinUrl = `${location.origin}${normalizedPath}?ctrl=${roomCode}`;
+    document.getElementById('tvRoomDigits').textContent = roomCode.split('').join(' ');
+    document.getElementById('tvJoinUrl').textContent = joinUrl;
+    document.getElementById('tvQrMount').innerHTML = generateQRCodeSVG(joinUrl, 212);
+    document.getElementById('btnOpenCtrlTab').href = joinUrl;
+  }
+
+  function renderHud(s) {
+    if (s.mode !== 'playing') return;
+    document.getElementById('hudStageName').textContent = s.stageName;
+    document.getElementById('hudTargetProgress').textContent = `${s.huntedCount} / ${s.targetCount} 마리`;
+    document.getElementById('hudTime').textContent = `${s.timeLeft}s`;
+    const windDir = s.windX >= 0 ? '→' : '←';
+    const windStr = `${windDir} ${Math.abs(s.windX).toFixed(1)} m/s`;
+    document.getElementById('hudWind').textContent = windStr;
+    document.getElementById('hudScore').textContent = s.score.toLocaleString();
+    document.getElementById('hudCombo').textContent = `x${s.combo}`;
+    document.getElementById('hudCoins').textContent = s.coins.toLocaleString();
+    document.getElementById('hudRange').textContent = `${s.distance}m`;
+    document.getElementById('hudBreathFill').style.width = `${Math.round(s.breathEnergy * 100)}%`;
+    document.getElementById('hudWeaponName').textContent = s.reloading ? `${s.weaponName} (장전 중...)` : s.weaponName;
+    document.getElementById('hudZoom').textContent = `${s.zoom}x`;
+
+    const pipsEl = document.getElementById('hudAmmoPips');
+    if (pipsEl.children.length !== s.magSize) {
+      pipsEl.innerHTML = '';
+      for (let i = 0; i < s.magSize; i++) {
+        const d = document.createElement('div');
+        d.className = 'ammo-pip';
+        pipsEl.appendChild(d);
+      }
+    }
+    for (let i = 0; i < s.magSize; i++) {
+      pipsEl.children[i].classList.toggle('spent', i >= s.ammo);
+    }
+
+    // Scope vs Hip reticle
+    const zoomed = s.zoom > 1 && !s.bulletCam;
+    elOpticalScope.classList.toggle('hidden', !zoomed);
+    elHipReticle.classList.toggle('hidden', zoomed || s.bulletCam);
+    elHipReticle.classList.toggle('locked', s.onTarget);
+    elBreathVig.classList.toggle('active', s.breathActive);
+    elBulletBars.classList.toggle('active', s.bulletCam);
+    elHud.classList.toggle('bullet-cam-active', s.bulletCam);
+
+    // Night Vision / Thermal lens tint
+    elNvFilter.classList.toggle('hidden', !s.nightVision);
+    elNvFilter.classList.toggle('thermal', !!s.thermal && s.stageId !== 'night');
+
+    // Update SVG optical scope readouts
+    if (zoomed) {
+      document.getElementById('scopeRangeText').textContent = `${s.distance}m`;
+      document.getElementById('scopeZoomText').textContent = `${s.zoom}x`;
+      document.getElementById('scopeWindText').textContent = `WIND ${windStr}`;
+      const tagEl = document.getElementById('scopeTargetTag');
+      tagEl.textContent = s.onTarget ? (s.onCrit ? `★ CRIT: ${s.targetName}` : `● ${s.targetName}`) : '';
+      document.getElementById('scopeLockDiamond').setAttribute('opacity', s.onTarget ? '0.95' : '0');
+      document.getElementById('scopeCenterDot').setAttribute('fill', s.onCrit ? '#facc15' : s.onTarget ? '#4ade80' : '#ef4444');
+      document.getElementById('scopeRingGlow').setAttribute(
+        'stroke',
+        s.nightVision ? 'rgba(74,222,128,0.72)' : s.breathActive ? 'rgba(56,189,248,0.75)' : 'rgba(148,163,184,0.48)'
+      );
+    }
+  }
+
+  function renderStageCards() {
+    const grid = document.getElementById('stageGrid');
+    grid.innerHTML = STAGE_CONFIGS.map((st, idx) => {
+      const animalIcons = st.animals.map((id) => `${ANIMAL_SPECIES[id].emoji}${ANIMAL_SPECIES[id].name}`).join(' · ');
+      return `
+        <div class="stage-card ${idx === game.stageIndex ? 'selected' : ''}" data-idx="${idx}" data-id="${st.id}">
+          <span class="st-badge">${st.badge}</span>
+          <div class="st-name">${st.name}</div>
+          <div class="st-sub">${st.subtitle}</div>
+          <div class="st-desc">${st.desc}</div>
+          <div class="st-meta">
+            <span class="st-animals">${animalIcons}</span>
+            <span class="st-goal">목표 ${st.targetCount}</span>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    grid.querySelectorAll('.stage-card').forEach((card) => {
+      card.addEventListener('click', () => {
+        audio.unlock();
+        audio.playClick(920, 0.08);
+        const idx = Number(card.dataset.idx);
+        game.selectStage(idx);
+        renderStageCards();
+      });
+      card.addEventListener('dblclick', () => {
+        game.startStage(Number(card.dataset.idx));
+      });
+    });
+  }
+
+  function refreshHomeUI() {
+    document.getElementById('homeCoins').textContent = game.save.coins.toLocaleString();
+    document.getElementById('homeBestScore').textContent = game.save.bestScore.toLocaleString();
+    document.getElementById('homeWeaponLabel').textContent = game.getWeapon().name;
+    const unlockedCnt = Object.keys(game.save.encyclopedia).length;
+    const totalSpecies = Object.keys(ANIMAL_SPECIES).length;
+    document.getElementById('homeEncyCount').textContent = `${unlockedCnt} / ${totalSpecies}종`;
+    document.getElementById('homeTotalHunts').textContent = `${game.save.totalHunts}회`;
+    document.getElementById('btnPerfToggle').textContent = game.save.tvPerfMode ? '⚡ TV 60fps: 절전' : '⚡ TV 60fps: 고화질';
+    renderStageCards();
+  }
+
+  function renderArmoryModal() {
+    document.getElementById('armoryCoins').textContent = game.save.coins.toLocaleString();
+
+    const wList = document.getElementById('weaponList');
+    wList.innerHTML = WEAPONS.map((w) => {
+      const owned = game.save.ownedWeapons.includes(w.id);
+      const eq = game.save.equippedWeapon === w.id;
+      const btnText = eq ? '장착 중' : owned ? '장착하기' : `🪙 ${w.price.toLocaleString()}`;
+      const btnCls = eq ? 'hud-btn emerald' : owned ? 'hud-btn' : 'hud-btn gold';
+      return `
+        <div class="weapon-item ${eq ? 'equipped' : ''}">
+          <div class="weapon-info">
+            <h4><span style="color:${w.color}">■</span> ${w.name} <span class="wtag">${w.tag}</span></h4>
+            <p>${w.desc} · 탄창 ${w.magSize}발 · 최대 ${w.maxZoom}x</p>
+          </div>
+          <button class="${btnCls}" data-buy-weapon="${w.id}" ${eq ? 'disabled' : ''}>${btnText}</button>
+        </div>
+      `;
+    }).join('');
+
+    wList.querySelectorAll('[data-buy-weapon]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        audio.unlock();
+        game.buyOrEquipWeapon(btn.dataset.buyWeapon);
+        renderArmoryModal();
+        refreshHomeUI();
+      });
+    });
+
+    const uGrid = document.getElementById('upgradeGrid');
+    uGrid.innerHTML = UPGRADE_TRACKS.map((t) => {
+      const lv = game.save.upgrades[t.id] || 1;
+      const price = game.getUpgradePrice(t.id);
+      let pips = '';
+      for (let i = 1; i <= t.maxLevel; i++) pips += `<div class="upg-pip ${i <= lv ? 'on' : ''}"></div>`;
+      return `
+        <div class="upg-card">
+          <div class="ut">${t.icon} ${t.name}</div>
+          <div class="ulv">Lv.${lv} / ${t.maxLevel}</div>
+          <div class="upg-pips">${pips}</div>
+          <button class="hud-btn ${price ? 'gold' : ''}" data-upg="${t.id}" ${price ? '' : 'disabled'} style="margin-top:4px; padding:6px 8px; font-size:12px;">
+            ${price ? `업그레이드 🪙${price}` : 'MAX 달성'}
+          </button>
+        </div>
+      `;
+    }).join('');
+
+    uGrid.querySelectorAll('[data-upg]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        audio.unlock();
+        game.upgradeStat(btn.dataset.upg);
+        renderArmoryModal();
+        refreshHomeUI();
+      });
+    });
+
+    const allSpecies = Object.values(ANIMAL_SPECIES);
+    const unlockedCount = allSpecies.filter((sp) => !!game.save.encyclopedia[sp.id]).length;
+    document.getElementById('encyProgressBadge').textContent = `${unlockedCount} / ${allSpecies.length} 해금`;
+
+    const eGrid = document.getElementById('encyGrid');
+    eGrid.innerHTML = allSpecies.map((sp) => {
+      const rec = game.save.encyclopedia[sp.id];
+      const unlocked = !!rec;
+      return `
+        <div class="ency-card ${unlocked ? 'unlocked' : 'locked'}">
+          <div class="ency-ico">${sp.emoji}</div>
+          <div class="ency-meta">
+            <h4>${unlocked ? sp.name : '??? (미발견)'} <span style="font-size:10px; color:var(--gold);">${sp.rarity}</span></h4>
+            <div class="em-sub">${unlocked ? sp.desc : '사냥에 성공하면 도감이 해금됩니다'}</div>
+            <div class="em-stat">${unlocked ? `포획 ${rec.count}마리 · 최장 ${rec.maxDist}m` : `기본 보상 ${sp.points}점`}</div>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  // ===== UI Button Wiring =====
+  document.getElementById('btnStartHunt').addEventListener('click', () => {
+    audio.unlock();
+    game.startStage(game.stageIndex);
+  });
+
+  const openTvLobby = () => {
+    audio.unlock();
+    if (!tvHost.bc && !tvHost.peer) {
+      const code = tvHost.start();
+      updateTvQrUI(code);
+    } else {
+      updateTvQrUI(tvHost.roomCode);
+    }
+    elTvModal.classList.remove('hidden');
+  };
+  document.getElementById('btnOpenTvMode').addEventListener('click', openTvLobby);
+  document.getElementById('btnHudTv').addEventListener('click', openTvLobby);
+  document.getElementById('btnCloseTvModal').addEventListener('click', () => elTvModal.classList.add('hidden'));
+  document.getElementById('btnTvNewRoom').addEventListener('click', () => {
+    const code = tvHost.start();
+    updateTvQrUI(code);
+  });
+  document.getElementById('btnTvStartNow').addEventListener('click', () => {
+    elTvModal.classList.add('hidden');
+    game.startStage(game.stageIndex);
+  });
+
+  const openArmory = () => {
+    audio.unlock();
+    renderArmoryModal();
+    elArmoryModal.classList.remove('hidden');
+  };
+  document.getElementById('btnOpenArmory').addEventListener('click', openArmory);
+  document.getElementById('btnCloseArmory').addEventListener('click', () => elArmoryModal.classList.add('hidden'));
+
+  document.getElementById('btnPerfToggle').addEventListener('click', () => {
+    game.togglePerfMode();
+    refreshHomeUI();
+  });
+
+  const toggleMute = () => {
+    audio.setMuted(!audio.muted);
+    document.getElementById('btnHomeMute').textContent = audio.muted ? '🔇 소리 OFF' : '🔊 소리 ON';
+    document.getElementById('btnHudMute').textContent = audio.muted ? '🔇' : '🔊';
+  };
+  document.getElementById('btnHomeMute').addEventListener('click', toggleMute);
+  document.getElementById('btnHudMute').addEventListener('click', toggleMute);
+  document.getElementById('btnHudHome').addEventListener('click', () => game.returnHome());
+
+  // Result modal actions
+  document.getElementById('btnResNext').addEventListener('click', () => {
+    elResultModal.classList.add('hidden');
+    game.startStage((game.stageIndex + 1) % STAGE_CONFIGS.length);
+  });
+  document.getElementById('btnResRetry').addEventListener('click', () => {
+    elResultModal.classList.add('hidden');
+    game.startStage(game.stageIndex);
+  });
+  document.getElementById('btnResShop').addEventListener('click', () => {
+    elResultModal.classList.add('hidden');
+    game.returnHome();
+    openArmory();
+  });
+  document.getElementById('btnResHome').addEventListener('click', () => {
+    elResultModal.classList.add('hidden');
+    game.returnHome();
+  });
+
+  // Standalone Mobile Play Buttons
+  document.getElementById('mobZoomBtn').addEventListener('click', () => game.cycleZoom());
+  document.getElementById('mobReloadBtn').addEventListener('click', () => game.reload());
+  document.getElementById('mobFireBtn').addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    game.fire();
+  });
+  const mobBreath = document.getElementById('mobBreathBtn');
+  mobBreath.addEventListener('pointerdown', (e) => { e.preventDefault(); game.setBreathHold(true); });
+  mobBreath.addEventListener('pointerup', () => game.setBreathHold(false));
+  mobBreath.addEventListener('pointerleave', () => game.setBreathHold(false));
+
+  // ===== Mouse / Touch / Keyboard Standalone Controls =====
+  let lastPointer = null;
+  let dragging = false;
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (game.mode !== 'playing') return;
+    audio.unlock();
+    if (e.pointerType === 'mouse') {
+      if (e.button === 0) {
+        game.fire();
+      } else if (e.button === 2) {
+        game.cycleZoom();
+      }
+    } else {
+      dragging = true;
+      lastPointer = { x: e.clientX, y: e.clientY };
+    }
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (game.mode !== 'playing') return;
+    if (e.pointerType === 'mouse') {
+      if (lastPointer) {
+        const dx = e.clientX - lastPointer.x;
+        const dy = e.clientY - lastPointer.y;
+        game.applyAimDelta(dx * 0.0024, dy * 0.0024);
+      }
+      lastPointer = { x: e.clientX, y: e.clientY };
+    } else if (dragging && lastPointer) {
+      const dx = e.clientX - lastPointer.x;
+      const dy = e.clientY - lastPointer.y;
+      lastPointer = { x: e.clientX, y: e.clientY };
+      game.applyAimDelta(dx * 0.004, dy * 0.004);
+    }
+  });
+
+  window.addEventListener('pointerup', () => { dragging = false; });
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  window.addEventListener('keydown', (e) => {
+    if (game.mode !== 'playing') return;
+    if (e.key === 'z' || e.key === 'Z') game.cycleZoom();
+    if (e.key === 'r' || e.key === 'R') game.reload();
+    if (e.key === 'Shift') game.setBreathHold(true);
+    if (e.key === ' ') { e.preventDefault(); game.fire(); }
+    if (e.key === 'Escape') game.returnHome();
+  });
+  window.addEventListener('keyup', (e) => {
+    if (e.key === 'Shift') game.setBreathHold(false);
+  });
+
+  window.addEventListener('resize', () => world.resize());
+
+  // Initialize home screen preview & main loop
+  game.selectStage(0);
+  refreshHomeUI();
+
+  let prevTs = performance.now();
+  function loop(ts) {
+    const dt = (ts - prevTs) / 1000;
+    prevTs = ts;
+    game.update(dt);
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  // Expose structured inspection & verification API
+  window.SIWOO_SNIPER = {
+    game,
+    world,
+    tvHost,
+    openTvLobby,
+    openArmory,
+    getState: () => ({
+      hud: game.getHudSnapshot(),
+      save: game.save,
+      animals: world.getActiveAnimalSummaries(),
+      tvRoom: tvHost.roomCode,
+      tvConnected: tvHost.connected,
+      tvTransport: tvHost.transport,
+      tvPeerReady: !!tvHost.peerReady,
+      yaw: world.yaw,
+      pitch: world.pitch
+    }),
+    aimAtFirstAnimal: () => {
+      const list = world.getActiveAnimalSummaries();
+      if (!list.length) return false;
+      return world.aimAtAnimal(list[0].id);
+    },
+    aimAtSpecies: (speciesId) => {
+      const list = world.getActiveAnimalSummaries();
+      const target = list.find((a) => a.speciesId === speciesId) || list[0];
+      if (!target) return false;
+      return world.aimAtAnimal(target.id);
+    }
+  };
+}
+</script>
+</body>
+</html>
