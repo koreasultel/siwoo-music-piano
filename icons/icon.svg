@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0b1026"/>
+      <stop offset="50%" stop-color="#191645"/>
+      <stop offset="100%" stop-color="#0b2447"/>
+    </linearGradient>
+    <linearGradient id="neonA" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#818cf8"/>
+    </linearGradient>
+    <linearGradient id="neonB" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#f472b6"/>
+      <stop offset="100%" stop-color="#a855f7"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fde047"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="12" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <circle cx="256" cy="180" r="190" fill="#38bdf8" opacity="0.12" filter="url(#glow)"/>
+  <circle cx="330" cy="240" r="140" fill="#e879f9" opacity="0.12" filter="url(#glow)"/>
+
+  <!-- Falling Neon Tiles -->
+  <rect x="86" y="64" width="76" height="122" rx="18" fill="url(#neonA)" filter="url(#glow)"/>
+  <rect x="176" y="138" width="76" height="148" rx="18" fill="url(#neonB)" filter="url(#glow)"/>
+  <rect x="266" y="52" width="76" height="106" rx="18" fill="url(#gold)" filter="url(#glow)"/>
+  <rect x="356" y="152" width="76" height="124" rx="18" fill="url(#neonA)" filter="url(#glow)"/>
+
+  <!-- Hit Bar -->
+  <rect x="52" y="302" width="408" height="10" rx="5" fill="#7dd3fc" filter="url(#glow)"/>
+
+  <!-- Glossy 3D Piano Keys -->
+  <g transform="translate(56, 326)">
+    <rect x="0" y="0" width="74" height="126" rx="12" fill="#f8fafc"/>
+    <rect x="82" y="0" width="74" height="126" rx="12" fill="#e0f2fe"/>
+    <rect x="164" y="0" width="74" height="126" rx="12" fill="#f8fafc"/>
+    <rect x="246" y="0" width="74" height="126" rx="12" fill="#f3e8ff"/>
+    <rect x="328" y="0" width="72" height="126" rx="12" fill="#f8fafc"/>
+    <!-- Black keys -->
+    <rect x="53" y="0" width="46" height="74" rx="8" fill="#0f172a"/>
+    <rect x="135" y="0" width="46" height="74" rx="8" fill="#0f172a"/>
+    <rect x="299" y="0" width="46" height="74" rx="8" fill="#0f172a"/>
+    <rect x="217" y="0" width="46" height="74" rx="8" fill="#1e1b4b"/>
+  </g>
+
+  <!-- Eighth note star accent -->
+  <path d="M256 76 L263 92 L280 94 L267 105 L271 122 L256 113 L241 122 L245 105 L232 94 L249 92 Z" fill="#fef08a" filter="url(#glow)"/>
+</svg>

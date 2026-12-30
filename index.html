@@ -1,0 +1,2073 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#070b1a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="시우피아노">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/svg+xml" href="icons/icon.svg">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<title>SIWOO MUSIC PIANO — 시우 뮤직 피아노</title>
+<style>
+  :root {
+    --bg-deep: #060a18;
+    --bg-mid: #0e1630;
+    --glass: rgba(13, 21, 44, 0.78);
+    --glass-hi: rgba(18, 28, 58, 0.92);
+    --border: rgba(255, 255, 255, 0.12);
+    --accent: #38bdf8;
+    --accent2: #a855f7;
+    --gold: #fde047;
+    --pink: #f472b6;
+    --green: #4ade80;
+    --red: #f43f5e;
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bot: env(safe-area-inset-bottom, 0px);
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: radial-gradient(circle at 50% 0%, #15214a 0%, #070b18 65%, #040712 100%);
+    color: var(--text);
+    font-family: 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', -apple-system, BlinkMacSystemFont, sans-serif;
+    touch-action: manipulation;
+  }
+
+  button, input, select {
+    font-family: inherit;
+    color: inherit;
+  }
+
+  .app-shell {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* ---------------- Top Header ---------------- */
+  .app-header {
+    flex: 0 0 auto;
+    padding: calc(9px + var(--safe-top)) 12px 9px;
+    background: rgba(8, 13, 30, 0.88);
+    backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    z-index: 30;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    flex: 1 1 auto;
+    overflow: hidden;
+  }
+
+  .brand > div {
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .brand-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 17px;
+    box-shadow: 0 0 16px rgba(56, 189, 248, 0.45);
+    flex-shrink: 0;
+  }
+
+  .brand-title {
+    font-size: 14px;
+    font-weight: 900;
+    letter-spacing: 0.3px;
+    background: linear-gradient(90deg, #fff 0%, var(--accent) 60%, #e879f9 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .brand-sub {
+    font-size: 10px;
+    color: var(--muted);
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .stat-bar {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+  }
+
+  .stat-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 4px 8px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.85);
+    border: 1px solid var(--border);
+    font-size: 11.5px;
+    font-weight: 800;
+    white-space: nowrap;
+  }
+
+  .stat-pill.coin { color: #fde047; border-color: rgba(253, 224, 71, 0.28); }
+  .stat-pill.star { color: #7dd3fc; border-color: rgba(125, 211, 252, 0.28); }
+  .stat-pill.crown { color: #f472b6; border-color: rgba(244, 114, 182, 0.28); }
+
+  .icon-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: rgba(15, 23, 42, 0.82);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    font-size: 15px;
+    transition: transform 0.12s, border-color 0.15s;
+  }
+  .icon-btn:active { transform: scale(0.92); }
+  .icon-btn:hover { border-color: var(--accent); }
+
+  /* ---------------- Main Screens ---------------- */
+  .screen {
+    display: none;
+    flex: 1 1 auto;
+    min-height: 0;
+    position: relative;
+  }
+  .screen.active { display: flex; flex-direction: column; }
+
+  .scroll-body {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    padding: 12px 12px 18px;
+  }
+  .scroll-body::-webkit-scrollbar { width: 6px; }
+  .scroll-body::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.25); border-radius: 999px; }
+
+  /* ---------------- Home Hero & Controls ---------------- */
+  .home-container {
+    max-width: 1120px;
+    margin: 0 auto;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .hero-banner {
+    border-radius: 18px;
+    padding: 14px 16px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: linear-gradient(135deg, rgba(16, 36, 78, 0.92) 0%, rgba(44, 22, 84, 0.88) 55%, rgba(12, 42, 74, 0.92) 100%);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .hero-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .hero-heading {
+    font-size: 16px;
+    font-weight: 900;
+    letter-spacing: -0.2px;
+  }
+
+  .hero-meta {
+    font-size: 11.5px;
+    color: #cbd5e1;
+    margin-top: 2px;
+  }
+
+  .diff-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .diff-btn {
+    padding: 7px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: rgba(15, 23, 42, 0.65);
+    font-size: 12px;
+    font-weight: 800;
+    cursor: pointer;
+    transition: all 0.14s;
+  }
+  .diff-btn.active {
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    border-color: transparent;
+    color: #fff;
+    box-shadow: 0 0 14px rgba(56, 189, 248, 0.45);
+  }
+
+  .mp3-quick-btn {
+    margin-left: auto;
+    padding: 7px 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(56, 189, 248, 0.48);
+    background: rgba(56, 189, 248, 0.16);
+    color: #bae6fd;
+    font-size: 12px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+
+  /* Genre Filter Tabs */
+  .genre-tabs {
+    display: flex;
+    gap: 5px;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+  }
+  .genre-tabs::-webkit-scrollbar { display: none; }
+
+  .genre-tab {
+    flex: 0 0 auto;
+    padding: 7px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: rgba(15, 23, 42, 0.72);
+    font-size: 11.5px;
+    font-weight: 800;
+    color: #cbd5e1;
+    cursor: pointer;
+    transition: all 0.14s;
+    white-space: nowrap;
+  }
+  .genre-tab.active {
+    background: #ffffff;
+    color: #0b1024;
+    border-color: #ffffff;
+    box-shadow: 0 4px 16px rgba(255, 255, 255, 0.25);
+  }
+
+  /* My Songs Upload Panel */
+  .my-songs-panel {
+    display: none;
+    border-radius: 16px;
+    padding: 14px;
+    background: linear-gradient(135deg, rgba(14, 34, 68, 0.9), rgba(30, 20, 62, 0.9));
+    border: 1px dashed rgba(56, 189, 248, 0.55);
+    flex-direction: column;
+    gap: 10px;
+  }
+  .my-songs-panel.visible { display: flex; }
+
+  .upload-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .upload-btn {
+    padding: 10px 16px;
+    border-radius: 12px;
+    border: none;
+    background: linear-gradient(90deg, #38bdf8, #818cf8);
+    color: #041024;
+    font-size: 13px;
+    font-weight: 900;
+    cursor: pointer;
+    box-shadow: 0 4px 16px rgba(56, 189, 248, 0.35);
+  }
+
+  .toggle-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 11px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: rgba(15, 23, 42, 0.72);
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .toggle-chip.on {
+    border-color: var(--accent);
+    color: #bae6fd;
+    background: rgba(56, 189, 248, 0.18);
+  }
+
+  .upload-status {
+    font-size: 12px;
+    color: #93c5fd;
+    font-weight: 700;
+    min-height: 16px;
+  }
+
+  /* Song List Grid */
+  .song-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    width: 100%;
+  }
+
+  @media (min-width: 720px) {
+    .song-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (min-width: 1040px) {
+    .song-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+
+  .song-card {
+    position: relative;
+    width: 100%;
+    min-width: 0;
+    overflow: hidden;
+    border-radius: 16px;
+    padding: 11px;
+    background: var(--glass);
+    border: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    transition: transform 0.14s, border-color 0.16s, background 0.16s;
+  }
+  .song-card:hover {
+    border-color: rgba(125, 211, 252, 0.45);
+    background: var(--glass-hi);
+  }
+
+  .song-art {
+    width: 52px;
+    height: 52px;
+    border-radius: 14px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-size: 20px;
+    font-weight: 900;
+    color: #fff;
+    flex-shrink: 0;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .song-art-bpm {
+    font-size: 9px;
+    font-weight: 800;
+    opacity: 0.9;
+    margin-top: 1px;
+  }
+
+  .song-info {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .song-title-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .song-title {
+    font-size: 14px;
+    font-weight: 800;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .song-badge {
+    font-size: 9.5px;
+    font-weight: 900;
+    padding: 2px 6px;
+    border-radius: 6px;
+    background: rgba(56, 189, 248, 0.18);
+    color: #7dd3fc;
+    flex-shrink: 0;
+  }
+  .song-badge.boss { background: rgba(244, 63, 94, 0.22); color: #fda4af; }
+  .song-badge.phonk { background: rgba(168, 85, 247, 0.26); color: #e9d5ff; }
+  .song-badge.edm { background: rgba(34, 211, 238, 0.2); color: #67e8f9; }
+
+  .song-sub {
+    font-size: 11px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .song-record-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    margin-top: 2px;
+  }
+
+  .stars-txt { color: #fde047; letter-spacing: 1px; }
+  .stars-txt .dim { color: rgba(148, 163, 184, 0.35); }
+  .crowns-txt { color: #f472b6; font-weight: 800; }
+  .best-txt { color: #94a3b8; font-weight: 700; }
+
+  .song-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 5px;
+    flex-shrink: 0;
+  }
+
+  .play-btn {
+    padding: 9px 15px;
+    border-radius: 12px;
+    border: none;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    color: #ffffff;
+    font-size: 12.5px;
+    font-weight: 900;
+    cursor: pointer;
+    box-shadow: 0 4px 14px rgba(56, 189, 248, 0.32);
+    transition: transform 0.1s;
+    min-width: 66px;
+  }
+  .play-btn:active { transform: scale(0.93); }
+
+  .mini-tools {
+    display: flex;
+    gap: 4px;
+  }
+  .mini-btn {
+    padding: 4px 7px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: rgba(15, 23, 42, 0.8);
+    font-size: 10.5px;
+    cursor: pointer;
+  }
+  .mini-btn.danger { border-color: rgba(244, 63, 94, 0.4); color: #fda4af; }
+
+  /* ---------------- Bottom Navigation ---------------- */
+  .bottom-nav {
+    flex: 0 0 auto;
+    padding: 7px 10px calc(8px + var(--safe-bot));
+    background: rgba(8, 13, 30, 0.94);
+    backdrop-filter: blur(14px);
+    border-top: 1px solid var(--border);
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+    z-index: 30;
+  }
+
+  .nav-btn {
+    position: relative;
+    border: none;
+    background: transparent;
+    border-radius: 12px;
+    padding: 6px 4px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 800;
+    cursor: pointer;
+    transition: all 0.14s;
+  }
+  .nav-btn .ico { font-size: 19px; line-height: 1; }
+  .nav-btn.active {
+    color: #ffffff;
+    background: rgba(56, 189, 248, 0.16);
+  }
+  .nav-dot {
+    position: absolute;
+    top: 4px;
+    right: 26%;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #f43f5e;
+    display: none;
+  }
+  .nav-dot.show { display: block; }
+
+  /* ---------------- Rhythm Game Screen ---------------- */
+  #screen-game {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    background: #040712;
+  }
+
+  #gameCanvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+    touch-action: none;
+  }
+
+  .game-hud {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    padding: calc(10px + var(--safe-top)) 14px 8px;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    pointer-events: none;
+    z-index: 55;
+  }
+  .game-hud button { pointer-events: auto; }
+
+  .hud-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    max-width: 42%;
+  }
+
+  .hud-song-meta {
+    min-width: 0;
+  }
+  .hud-song-title {
+    font-size: 12.5px;
+    font-weight: 900;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.7);
+  }
+  .hud-speed-tag {
+    font-size: 10.5px;
+    font-weight: 800;
+    color: #fde047;
+  }
+
+  .hud-center {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    min-width: 120px;
+  }
+
+  .hud-score {
+    font-size: 26px;
+    font-weight: 900;
+    letter-spacing: 0.5px;
+    line-height: 1;
+    text-shadow: 0 0 18px rgba(56, 189, 248, 0.7);
+  }
+
+  .progress-wrap {
+    width: 136px;
+    height: 7px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, var(--accent), #fde047);
+    transition: width 0.08s linear;
+  }
+
+  .hud-stars-mini {
+    font-size: 11px;
+    letter-spacing: 2px;
+    color: #fde047;
+    text-shadow: 0 0 8px rgba(253, 224, 71, 0.6);
+  }
+
+  .hud-right {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  .hud-hearts {
+    font-size: 13px;
+    letter-spacing: 1px;
+    white-space: nowrap;
+    filter: drop-shadow(0 0 6px rgba(244, 63, 94, 0.6));
+  }
+
+  .hud-fever-pill {
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 900;
+    white-space: nowrap;
+    background: rgba(15, 23, 42, 0.78);
+    border: 1px solid rgba(125, 211, 252, 0.4);
+    color: #7dd3fc;
+  }
+  .hud-fever-pill.hot {
+    background: linear-gradient(90deg, #f59e0b, #ec4899);
+    border-color: #fef08a;
+    color: #ffffff;
+  }
+
+  .encore-bank-btn {
+    display: none;
+    padding: 5px 10px;
+    border-radius: 999px;
+    border: 1px solid #fde047;
+    background: rgba(15, 23, 42, 0.85);
+    color: #fef08a;
+    font-size: 11px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+  .encore-bank-btn.show { display: inline-flex; }
+
+  /* Pause Modal */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(4, 7, 18, 0.78);
+    backdrop-filter: blur(10px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    z-index: 80;
+  }
+  .modal-backdrop.show { display: flex; }
+
+  .modal-card {
+    width: 100%;
+    max-width: 340px;
+    border-radius: 22px;
+    padding: 22px 18px;
+    background: linear-gradient(160deg, #121c3a 0%, #090e22 100%);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    text-align: center;
+  }
+
+  .btn-primary {
+    padding: 12px 16px;
+    border-radius: 14px;
+    border: none;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    color: #ffffff;
+    font-size: 14px;
+    font-weight: 900;
+    cursor: pointer;
+  }
+  .btn-secondary {
+    padding: 11px 16px;
+    border-radius: 14px;
+    border: 1px solid var(--border);
+    background: rgba(15, 23, 42, 0.85);
+    color: #e2e8f0;
+    font-size: 13.5px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+
+  /* ---------------- Result Screen ---------------- */
+  #screen-result {
+    position: fixed;
+    inset: 0;
+    z-index: 70;
+    background: radial-gradient(circle at 50% 18%, rgba(56, 189, 248, 0.22) 0%, #060a18 65%);
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+    overflow-y: auto;
+  }
+
+  .result-card {
+    width: 100%;
+    max-width: 400px;
+    border-radius: 24px;
+    padding: 22px 18px;
+    background: rgba(13, 21, 44, 0.92);
+    border: 1px solid rgba(125, 211, 252, 0.32);
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.65);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    text-align: center;
+  }
+
+  .res-status {
+    font-size: 12px;
+    font-weight: 900;
+    letter-spacing: 2px;
+    color: #7dd3fc;
+    text-transform: uppercase;
+  }
+
+  .res-title {
+    font-size: 20px;
+    font-weight: 900;
+  }
+
+  .res-rank-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    margin: 2px 0;
+  }
+
+  .res-rank-badge {
+    width: 72px;
+    height: 72px;
+    border-radius: 20px;
+    background: linear-gradient(135deg, #fde047, #f97316);
+    color: #0b1024;
+    font-size: 32px;
+    font-weight: 900;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 0 26px rgba(253, 224, 71, 0.5);
+  }
+
+  .res-stars-col {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+
+  .res-stars-big { font-size: 24px; letter-spacing: 4px; color: #fde047; }
+  .res-crowns-big { font-size: 18px; letter-spacing: 3px; color: #f472b6; }
+
+  .res-score-big {
+    font-size: 38px;
+    font-weight: 900;
+    letter-spacing: 1px;
+    background: linear-gradient(90deg, #fff, #7dd3fc);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .res-reward-row {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .res-pill {
+    padding: 5px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 800;
+    background: rgba(253, 224, 71, 0.16);
+    border: 1px solid rgba(253, 224, 71, 0.4);
+    color: #fef08a;
+  }
+  .res-pill.best {
+    background: rgba(244, 114, 182, 0.2);
+    border-color: rgba(244, 114, 182, 0.5);
+    color: #fbcfe8;
+  }
+
+  .res-stats-grid {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+
+  .res-stat-box {
+    padding: 9px 6px;
+    border-radius: 12px;
+    background: rgba(15, 23, 42, 0.78);
+    border: 1px solid var(--border);
+  }
+  .res-stat-val { font-size: 16px; font-weight: 900; }
+  .res-stat-lbl { font-size: 10.5px; color: var(--muted); font-weight: 700; margin-top: 2px; }
+
+  .res-btn-row {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 4px;
+  }
+
+  /* ---------------- Piano Mode Screen ---------------- */
+  .piano-toolbar {
+    flex: 0 0 auto;
+    padding: 8px 12px;
+    background: rgba(10, 16, 36, 0.92);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .piano-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .seg-btn {
+    padding: 6px 11px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: rgba(15, 23, 42, 0.8);
+    font-size: 11.5px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+  .seg-btn.active {
+    background: var(--accent);
+    color: #061022;
+    border-color: transparent;
+  }
+  .seg-btn.rec {
+    background: #ef4444;
+    color: #fff;
+    border-color: #fca5a5;
+  }
+
+  .piano-select {
+    flex: 1 1 140px;
+    min-width: 130px;
+    padding: 6px 10px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: #0f172a;
+    color: #f8fafc;
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  .piano-stage {
+    flex: 1 1 auto;
+    min-height: 0;
+    position: relative;
+  }
+  #pianoCanvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+    touch-action: none;
+  }
+
+  /* ---------------- Shop & Missions Screens ---------------- */
+  .section-title {
+    font-size: 14px;
+    font-weight: 900;
+    margin: 4px 0 8px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .shop-hero {
+    border-radius: 18px;
+    padding: 16px;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    margin-bottom: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .shop-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    margin-bottom: 18px;
+  }
+  @media (min-width: 680px) {
+    .shop-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (min-width: 1000px) {
+    .shop-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+
+  .shop-card {
+    border-radius: 16px;
+    overflow: hidden;
+    background: var(--glass);
+    border: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+  }
+  .shop-card.equipped {
+    border-color: var(--accent);
+    box-shadow: 0 0 18px rgba(56, 189, 248, 0.28);
+  }
+
+  .theme-swatch {
+    height: 68px;
+    position: relative;
+    display: flex;
+    align-items: flex-end;
+    padding: 8px 12px;
+  }
+  .swatch-tag {
+    font-size: 10.5px;
+    font-weight: 900;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: rgba(6, 10, 24, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+  }
+
+  .shop-card-body {
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    flex: 1 1 auto;
+  }
+  .shop-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .shop-name { font-size: 14px; font-weight: 900; }
+  .shop-desc { font-size: 11.5px; color: var(--muted); line-height: 1.4; }
+
+  .shop-foot {
+    margin-top: auto;
+    padding-top: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .shop-buy-btn {
+    padding: 7px 14px;
+    border-radius: 10px;
+    border: none;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    color: #fff;
+    font-size: 12px;
+    font-weight: 900;
+    cursor: pointer;
+  }
+  .shop-buy-btn.equipped {
+    background: rgba(74, 222, 128, 0.2);
+    border: 1px solid rgba(74, 222, 128, 0.5);
+    color: #86efac;
+  }
+  .shop-buy-btn.owned {
+    background: rgba(56, 189, 248, 0.22);
+    border: 1px solid rgba(56, 189, 248, 0.5);
+    color: #bae6fd;
+  }
+
+  /* Missions */
+  .mission-card {
+    border-radius: 16px;
+    padding: 14px;
+    background: var(--glass);
+    border: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 10px;
+  }
+  .mission-bar-bg {
+    width: 100%;
+    height: 7px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.9);
+    overflow: hidden;
+    margin-top: 6px;
+  }
+  .mission-bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent), #fde047);
+  }
+
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: calc(74px + var(--safe-bot));
+    transform: translateX(-50%) translateY(16px);
+    padding: 10px 18px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.94);
+    border: 1px solid var(--accent);
+    color: #f8fafc;
+    font-size: 12.5px;
+    font-weight: 800;
+    opacity: 0;
+    pointer-events: none;
+    transition: all 0.2s ease;
+    z-index: 95;
+    white-space: nowrap;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <!-- Top Bar -->
+  <header class="app-header" id="appHeader">
+    <div class="brand">
+      <div class="brand-icon">🎹</div>
+      <div>
+        <div class="brand-title">SIWOO PIANO</div>
+        <div class="brand-sub" id="headerSub">24곡 + 내 노래</div>
+      </div>
+    </div>
+    <div class="stat-bar">
+      <div class="stat-pill coin">🪙 <span id="statCoins">550</span></div>
+      <div class="stat-pill star">★ <span id="statStars">0</span></div>
+      <div class="stat-pill crown">👑 <span id="statCrowns">0</span></div>
+      <button class="icon-btn" id="btnMute" title="음소거 전환">🔊</button>
+    </div>
+  </header>
+
+  <!-- 1. HOME / SONG SELECT SCREEN -->
+  <section class="screen active" id="screen-home">
+    <div class="scroll-body">
+      <div class="home-container">
+        <div class="hero-banner" id="homeHero">
+          <div class="hero-top">
+            <div>
+              <div class="hero-heading">시우의 콘서트 피아노 스테이지</div>
+              <div class="hero-meta" id="heroMeta">테마: 오로라 콘서트 · 음색: 콘서트 그랜드 · D/F/J/K 또는 4손가락 터치</div>
+            </div>
+          </div>
+          <div class="diff-row">
+            <button class="diff-btn" data-diff="easy">쉬움 · ❤️3</button>
+            <button class="diff-btn active" data-diff="normal">보통 · ❤️3</button>
+            <button class="diff-btn" data-diff="hard">어려움 · ❤️2</button>
+            <button class="mp3-quick-btn" id="btnQuickMySongs">🎧 내 노래 (MP3/M4A)</button>
+          </div>
+        </div>
+
+        <!-- 5 Genre Filter Tabs -->
+        <div class="genre-tabs" id="genreTabs">
+          <button class="genre-tab active" data-genre="all">전체 <span id="cntAll">24</span></button>
+          <button class="genre-tab" data-genre="classic">클래식 <span id="cntClassic">18</span></button>
+          <button class="genre-tab" data-genre="edmpop">EDM·팝 <span id="cntEdm">4</span></button>
+          <button class="genre-tab" data-genre="phonkboss">폰크·보스 <span id="cntPhonk">8</span></button>
+          <button class="genre-tab" data-genre="my_mp3">내 노래 <span id="cntMy">0</span></button>
+        </div>
+
+        <!-- Permanent IndexedDB My Songs Panel -->
+        <div class="my-songs-panel" id="mySongsPanel">
+          <div class="upload-row">
+            <div>
+              <div style="font-size:14px;font-weight:900;">🎧 내 노래 보관함 (MP3 · M4A · WAV · OGG)</div>
+              <div style="font-size:11.5px;color:#cbd5e1;margin-top:2px;">
+                폰/PC의 좋아하는 K-POP·팝송을 여러 곡 한 번에 추가하면 영구 저장 + 비트 자동 채보!
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <input type="file" id="mp3FileInput" accept="audio/*,.mp3,.m4a,.wav,.ogg" multiple hidden>
+              <button class="upload-btn" id="btnAddMySongs">➕ 내 노래 추가 (다중 선택)</button>
+              <button class="toggle-chip on" id="btnToggleCustomSfx">🥁 원곡 위 타격음 ON</button>
+            </div>
+          </div>
+          <div class="upload-status" id="uploadStatus">추가한 노래는 앱을 껐다 켜도 자동 유지됩니다.</div>
+        </div>
+
+        <!-- Song Grid -->
+        <div class="song-grid" id="songGrid"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. PIANO MODE (SYNTHESIA + FREE PLAY) -->
+  <section class="screen" id="screen-piano">
+    <div class="piano-toolbar">
+      <div class="piano-row">
+        <button class="seg-btn active" id="btnPianoFollow">🎼 따라 치기</button>
+        <button class="seg-btn" id="btnPianoFree">🎹 자유 연주</button>
+        <button class="seg-btn active" id="btnToggleSolfege">도레미 ON</button>
+        <button class="seg-btn active" id="btnToggleWait">기다림 연습 ON</button>
+        <select class="piano-select" id="pianoSpeedSelect" style="flex:0 0 auto;min-width:74px;">
+          <option value="0.6">0.6x</option>
+          <option value="0.85" selected>0.85x</option>
+          <option value="1">1.0x</option>
+        </select>
+      </div>
+      <div class="piano-row" id="pianoFollowControls">
+        <select class="piano-select" id="pianoSongSelect"></select>
+        <button class="seg-btn active" id="btnPianoPlayPause">▶ 시작</button>
+        <span id="pianoHitStat" style="font-size:11.5px;font-weight:800;color:#7dd3fc;">0 / 0</span>
+      </div>
+      <div class="piano-row" id="pianoFreeControls" style="display:none;">
+        <button class="seg-btn" id="btnPianoRec">⏺ 녹음 시작</button>
+        <button class="seg-btn" id="btnPianoReplay">▶ 다시듣기 (0음)</button>
+        <span id="pianoFreeHint" style="font-size:11px;color:#94a3b8;font-weight:700;">터치 또는 키보드 A-K 자유 연주</span>
+      </div>
+    </div>
+    <div class="piano-stage">
+      <canvas id="pianoCanvas"></canvas>
+    </div>
+  </section>
+
+  <!-- 3. SHOP & THEME SCREEN -->
+  <section class="screen" id="screen-shop">
+    <div class="scroll-body">
+      <div class="home-container">
+        <div class="shop-hero" id="shopHero">
+          <div>
+            <div style="font-size:11px;font-weight:800;color:#bae6fd;letter-spacing:1px;">EQUIPPED STAGE SETUP</div>
+            <div style="font-size:18px;font-weight:900;margin-top:2px;" id="shopEquippedTitle">오로라 콘서트 · 콘서트 그랜드</div>
+            <div style="font-size:12px;color:#cbd5e1;margin-top:2px;" id="shopEquippedSub">타일 이펙트: 스타 버스트</div>
+          </div>
+          <div class="stat-pill coin" style="font-size:15px;padding:8px 14px;">🪙 <span id="shopCoins">550</span></div>
+        </div>
+
+        <div class="section-title">🌌 비주얼 테마 (5종)</div>
+        <div class="shop-grid" id="shopThemesGrid"></div>
+
+        <div class="section-title">🎹 피아노 음색 (4종 · 미리듣기 가능)</div>
+        <div class="shop-grid" id="shopTimbresGrid"></div>
+
+        <div class="section-title">✨ 타일 이펙트 스킨 (3종)</div>
+        <div class="shop-grid" id="shopEffectsGrid"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. MISSIONS & RECORDS SCREEN -->
+  <section class="screen" id="screen-missions">
+    <div class="scroll-body">
+      <div class="home-container">
+        <div class="hero-banner">
+          <div style="font-size:15px;font-weight:900;">🏆 시우의 연주 기록 & 오늘의 미션</div>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:4px;">
+            <div class="res-stat-box" style="text-align:center;">
+              <div class="res-stat-val" style="color:#7dd3fc;" id="profStars">0</div>
+              <div class="res-stat-lbl">누적 별 ★</div>
+            </div>
+            <div class="res-stat-box" style="text-align:center;">
+              <div class="res-stat-val" style="color:#f472b6;" id="profCrowns">0</div>
+              <div class="res-stat-lbl">앙코르 크라운 👑</div>
+            </div>
+            <div class="res-stat-box" style="text-align:center;">
+              <div class="res-stat-val" style="color:#fde047;" id="profCleared">0 / 24</div>
+              <div class="res-stat-lbl">클리어 곡</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-title">🎁 오늘의 미션 (3종)</div>
+        <div id="missionsList"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Bottom Tab Navigation -->
+  <nav class="bottom-nav" id="bottomNav">
+    <button class="nav-btn active" data-tab="home"><span class="ico">🎵</span><span>노래</span></button>
+    <button class="nav-btn" data-tab="piano"><span class="ico">🎹</span><span>건반연습</span></button>
+    <button class="nav-btn" data-tab="shop"><span class="ico">🎨</span><span>테마·상점</span></button>
+    <button class="nav-btn" data-tab="missions"><span class="ico">🏆</span><span>미션</span><span class="nav-dot" id="missionDot"></span></button>
+  </nav>
+
+  <!-- 5. FULLSCREEN RHYTHM GAME STAGE -->
+  <section class="screen" id="screen-game">
+    <canvas id="gameCanvas"></canvas>
+    <div class="game-hud">
+      <div class="hud-left">
+        <button class="icon-btn" id="btnGamePause" title="일시정지">❚❚</button>
+        <div class="hud-song-meta">
+          <div class="hud-song-title" id="hudSongTitle">곡 제목</div>
+          <div class="hud-speed-tag" id="hudSpeedTag">보통 · 1.00x</div>
+        </div>
+      </div>
+      <div class="hud-center">
+        <div class="hud-score" id="hudScore">0</div>
+        <div class="progress-wrap"><div class="progress-fill" id="hudProgress"></div></div>
+        <div class="hud-stars-mini" id="hudStars">☆☆☆</div>
+      </div>
+      <div class="hud-right">
+        <div class="hud-hearts" id="hudHearts">❤️❤️❤️</div>
+        <div class="hud-fever-pill" id="hudFever">x1</div>
+        <button class="encore-bank-btn" id="btnBankEncore">결과 보기</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Pause Modal -->
+  <div class="modal-backdrop" id="pauseModal">
+    <div class="modal-card">
+      <div style="font-size:20px;font-weight:900;">⏸ 일시정지</div>
+      <div style="font-size:12.5px;color:#94a3b8;" id="pauseSongName">곡 제목</div>
+      <button class="btn-primary" id="btnResume">▶ 계속 연주하기</button>
+      <button class="btn-secondary" id="btnRestart">🔄 처음부터 다시</button>
+      <button class="btn-secondary" id="btnFinishEarly">🏁 지금까지 기록으로 마치기</button>
+      <button class="btn-secondary" id="btnQuitHome" style="color:#fda4af;">🏠 노래 목록으로</button>
+    </div>
+  </div>
+
+  <!-- 6. RESULT SCREEN -->
+  <section class="screen" id="screen-result">
+    <div class="result-card">
+      <div class="res-status" id="resStatus">STAGE CLEAR!</div>
+      <div class="res-title" id="resTitle">작은 별 변주곡</div>
+
+      <div class="res-rank-row">
+        <div class="res-rank-badge" id="resRank">S</div>
+        <div class="res-stars-col">
+          <div class="res-stars-big" id="resStars">★★★</div>
+          <div class="res-crowns-big" id="resCrowns">👑 0 크라운</div>
+        </div>
+      </div>
+
+      <div class="res-score-big" id="resScore">12,450</div>
+      <div class="res-reward-row">
+        <span class="res-pill" id="resCoins">+120 코인 획득</span>
+        <span class="res-pill best" id="resBestBadge" style="display:none;">🎉 NEW BEST!</span>
+      </div>
+
+      <div class="res-stats-grid">
+        <div class="res-stat-box">
+          <div class="res-stat-val" style="color:#38bdf8;" id="resAcc">96%</div>
+          <div class="res-stat-lbl">정확도</div>
+        </div>
+        <div class="res-stat-box">
+          <div class="res-stat-val" style="color:#fde047;" id="resCombo">42</div>
+          <div class="res-stat-lbl">최대 콤보</div>
+        </div>
+        <div class="res-stat-box">
+          <div class="res-stat-val" style="color:#4ade80;" id="resPerfect">38</div>
+          <div class="res-stat-lbl">PERFECT</div>
+        </div>
+        <div class="res-stat-box">
+          <div class="res-stat-val" style="color:#7dd3fc;" id="resGreat">4</div>
+          <div class="res-stat-lbl">GREAT</div>
+        </div>
+        <div class="res-stat-box">
+          <div class="res-stat-val" style="color:#fbbf24;" id="resGood">1</div>
+          <div class="res-stat-lbl">GOOD</div>
+        </div>
+        <div class="res-stat-box">
+          <div class="res-stat-val" style="color:#f43f5e;" id="resMiss">0</div>
+          <div class="res-stat-lbl">MISS</div>
+        </div>
+      </div>
+
+      <div class="res-btn-row">
+        <button class="btn-primary" id="btnResultRetry">🔄 다시 도전</button>
+        <button class="btn-secondary" id="btnResultHome">🎵 곡 목록</button>
+      </div>
+      <button class="btn-secondary" id="btnResultPiano" style="width:100%;">🎹 이 곡 건반으로 연습하기</button>
+    </div>
+  </section>
+
+  <!-- Toast -->
+  <div class="toast" id="toast"></div>
+</div>
+
+<!-- Modular Scripts (Zero external asset/CDN dependencies) -->
+<script src="store.js"></script>
+<script src="audio_engine.js"></script>
+<script src="songs.js"></script>
+<script src="game_engine.js"></script>
+<script src="piano_mode.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  const store = new window.GameStore();
+  const mySongsDB = new window.MySongsDB();
+  const audio = new window.PianoAudioEngine();
+  audio.setTimbre(store.state.equippedTimbre);
+  audio.setMuted(store.state.settings.muted);
+
+  const builtInSongs = window.BUILTIN_SONGS || [];
+  let customSongs = []; // Loaded from IndexedDB
+  let currentGenre = 'all';
+  let currentTab = 'home';
+  let currentSong = null;
+  let lastResultSong = null;
+
+  // Engines
+  const gameEngine = new window.RhythmGameEngine(
+    document.getElementById('gameCanvas'),
+    audio,
+    store,
+    {
+      onHudUpdate: updateGameHud,
+      onGameEnd: showResultScreen
+    }
+  );
+
+  const pianoMode = new window.PianoPlayMode(
+    document.getElementById('pianoCanvas'),
+    audio,
+    store,
+    {
+      onStatus: updatePianoToolbarStatus
+    }
+  );
+
+  // Expose clean debug/test handle on window
+  window.SIWOO_APP = {
+    store,
+    mySongsDB,
+    audio,
+    gameEngine,
+    pianoMode,
+    getAllSongs: () => [...customSongs, ...builtInSongs],
+    startSongById: (id) => {
+      const s = [...customSongs, ...builtInSongs].find((x) => x.id === id);
+      if (s) launchRhythmSong(s);
+    },
+    switchTab: (tab) => switchTab(tab)
+  };
+
+  /* ---------------- Toast Helper ---------------- */
+  let toastTimer = null;
+  function showToast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2300);
+  }
+
+  /* ---------------- Theme Accent Sync ---------------- */
+  function applyThemeToUi() {
+    const theme = store.getTheme();
+    const timbre = store.getTimbre();
+    const effect = store.getEffect();
+    document.documentElement.style.setProperty('--accent', theme.uiAccent || theme.accent1);
+    document.documentElement.style.setProperty('--accent2', theme.accent2);
+
+    const hero = document.getElementById('homeHero');
+    if (hero) hero.style.background = theme.preview;
+    const shopHero = document.getElementById('shopHero');
+    if (shopHero) shopHero.style.background = theme.preview;
+
+    document.getElementById('heroMeta').textContent =
+      `테마: ${theme.name} · 음색: ${timbre.name} · D/F/J/K 또는 4손가락 멀티터치`;
+    document.getElementById('shopEquippedTitle').textContent = `${theme.name} · ${timbre.name}`;
+    document.getElementById('shopEquippedSub').textContent = `타일 이펙트: ${effect.name}`;
+  }
+
+  /* ---------------- Header & Stats Refresh ---------------- */
+  function refreshHeaderStats() {
+    document.getElementById('statCoins').textContent = store.state.coins.toLocaleString();
+    document.getElementById('shopCoins').textContent = store.state.coins.toLocaleString();
+    document.getElementById('statStars').textContent = store.state.totalStars;
+    document.getElementById('statCrowns').textContent = store.state.totalCrowns;
+    document.getElementById('btnMute').textContent = store.state.settings.muted ? '🔇' : '🔊';
+
+    const missions = store.getMissions();
+    const hasClaimable = missions.some((m) => m.done && !m.claimed);
+    document.getElementById('missionDot').classList.toggle('show', hasClaimable);
+  }
+
+  /* ---------------- Navigation & Screen Switching ---------------- */
+  function switchTab(tab) {
+    audio.unlock();
+    audio.playUiClick();
+    if (currentTab === 'piano' && tab !== 'piano') {
+      pianoMode.close();
+    }
+    currentTab = tab;
+
+    document.querySelectorAll('.screen').forEach((s) => s.classList.remove('active'));
+    document.getElementById(`screen-${tab}`).classList.add('active');
+    document.getElementById('appHeader').style.display = 'flex';
+    document.getElementById('bottomNav').style.display = 'grid';
+
+    document.querySelectorAll('.nav-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.tab === tab);
+    });
+
+    if (tab === 'home') renderSongList();
+    if (tab === 'shop') renderShop();
+    if (tab === 'missions') renderMissions();
+    if (tab === 'piano') {
+      populatePianoSongSelect();
+      const selId = document.getElementById('pianoSongSelect').value;
+      const target = builtInSongs.find((s) => s.id === selId) || builtInSongs[0];
+      pianoMode.open(target);
+      syncPianoButtons();
+    }
+  }
+
+  document.querySelectorAll('.nav-btn').forEach((btn) => {
+    btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+  });
+
+  /* ---------------- Difficulty & Genre Filter ---------------- */
+  function syncDifficultyButtons() {
+    const cur = store.state.settings.difficulty || 'normal';
+    document.querySelectorAll('.diff-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.diff === cur);
+    });
+  }
+
+  document.querySelectorAll('.diff-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      audio.unlock();
+      audio.playUiClick();
+      store.state.settings.difficulty = btn.dataset.diff;
+      store.save();
+      syncDifficultyButtons();
+      showToast(`난이도: ${btn.textContent.split('·')[0].trim()} 선택`);
+    });
+  });
+
+  function setGenreFilter(genre) {
+    currentGenre = genre;
+    document.querySelectorAll('.genre-tab').forEach((b) => {
+      b.classList.toggle('active', b.dataset.genre === genre);
+    });
+    document.getElementById('mySongsPanel').classList.toggle('visible', genre === 'my_mp3');
+    renderSongList();
+  }
+
+  document.querySelectorAll('.genre-tab').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      audio.unlock();
+      audio.playUiClick();
+      setGenreFilter(btn.dataset.genre);
+    });
+  });
+
+  document.getElementById('btnQuickMySongs').addEventListener('click', () => {
+    audio.unlock();
+    setGenreFilter('my_mp3');
+  });
+
+  /* ---------------- Render Song List (24 Built-in + IndexedDB My Songs) ---------------- */
+  function updateGenreCounts() {
+    const allCount = builtInSongs.length + customSongs.length;
+    const classicCount = builtInSongs.filter((s) => s.tags && s.tags.includes('classic')).length;
+    const edmCount = builtInSongs.filter((s) => s.tags && s.tags.includes('edmpop')).length;
+    const phonkCount = builtInSongs.filter((s) => s.tags && s.tags.includes('phonkboss')).length;
+
+    document.getElementById('cntAll').textContent = allCount;
+    document.getElementById('cntClassic').textContent = classicCount;
+    document.getElementById('cntEdm').textContent = edmCount;
+    document.getElementById('cntPhonk').textContent = phonkCount;
+    document.getElementById('cntMy').textContent = customSongs.length;
+  }
+
+  function formatSec(sec) {
+    const s = Math.round(sec || 0);
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  }
+
+  function renderSongList() {
+    updateGenreCounts();
+    const grid = document.getElementById('songGrid');
+    grid.innerHTML = '';
+
+    let list = [];
+    if (currentGenre === 'all') {
+      list = [...customSongs, ...builtInSongs];
+    } else if (currentGenre === 'my_mp3') {
+      list = [...customSongs];
+    } else {
+      list = builtInSongs.filter((s) => s.tags && s.tags.includes(currentGenre));
+    }
+
+    if (list.length === 0 && currentGenre === 'my_mp3') {
+      const empty = document.createElement('div');
+      empty.style.cssText = 'grid-column:1/-1;text-align:center;padding:28px 16px;color:#94a3b8;font-size:13px;font-weight:700;border:1px solid rgba(255,255,255,0.08);border-radius:16px;background:rgba(15,23,42,0.5);';
+      empty.innerHTML = '아직 등록된 내 노래가 없습니다.<br>위 <strong style="color:#38bdf8;">➕ 내 노래 추가</strong> 버튼으로 좋아하는 MP3·M4A·WAV 곡을 넣어보세요!';
+      grid.appendChild(empty);
+      return;
+    }
+
+    list.forEach((song) => {
+      const rec = store.state.records[song.id] || { bestScore: 0, stars: 0, crowns: 0, bestAccuracy: 0 };
+      const card = document.createElement('div');
+      card.className = 'song-card';
+      card.dataset.songId = song.id;
+
+      const badgeCls = song.badge && (song.badge.includes('BOSS') || song.badge.includes('MASTER'))
+        ? 'boss'
+        : song.badge && song.badge.includes('PHONK')
+          ? 'phonk'
+          : song.badge && (song.badge.includes('EDM') || song.badge.includes('POP'))
+            ? 'edm'
+            : '';
+
+      const iconChar = song.isCustom ? '🎧' : song.tags && song.tags.includes('phonkboss') && song.genre === 'phonkboss'
+        ? '🔥'
+        : song.genre === 'edmpop' ? '⚡' : '🎹';
+
+      const starsHtml = [1, 2, 3].map((k) => k <= rec.stars ? '★' : '<span class="dim">★</span>').join('');
+      const crownsHtml = rec.crowns > 0 ? `<span class="crowns-txt">👑×${rec.crowns}</span>` : '';
+      const bestHtml = rec.bestScore > 0
+        ? `<span class="best-txt">${rec.bestScore.toLocaleString()}점 (${rec.bestAccuracy}%)</span>`
+        : `<span class="best-txt">${song.difficultyLabel} · ${formatSec(song.duration)}</span>`;
+
+      card.innerHTML = `
+        <div class="song-art" style="background:linear-gradient(135deg, ${song.accent || '#38bdf8'}, #1e1b4b);">
+          <span>${iconChar}</span>
+          <span class="song-art-bpm">${song.bpm} BPM</span>
+        </div>
+        <div class="song-info">
+          <div class="song-title-row">
+            <span class="song-title"></span>
+            <span class="song-badge ${badgeCls}">${song.badge || 'PIANO'}</span>
+          </div>
+          <div class="song-sub"></div>
+          <div class="song-record-row">
+            <span class="stars-txt">${starsHtml}</span>
+            ${crownsHtml}
+            ${bestHtml}
+          </div>
+        </div>
+        <div class="song-actions">
+          <button class="play-btn">PLAY</button>
+          ${song.isCustom ? '<div class="mini-tools"><button class="mini-btn btn-rename" title="제목 편집">✏️</button><button class="mini-btn danger btn-del" title="삭제">🗑️</button></div>' : ''}
+        </div>
+      `;
+
+      card.querySelector('.song-title').textContent = song.title;
+      card.querySelector('.song-sub').textContent = `${song.composer} · ${formatSec(song.duration)}`;
+      card.querySelector('.play-btn').addEventListener('click', () => launchRhythmSong(song));
+
+      if (song.isCustom) {
+        card.querySelector('.btn-rename').addEventListener('click', async () => {
+          const nextName = window.prompt('노래 제목을 입력하세요:', song.title);
+          if (nextName && nextName.trim()) {
+            await mySongsDB.renameSong(song.id, nextName.trim());
+            await loadCustomSongsFromDB();
+            renderSongList();
+            showToast('제목이 변경되었습니다');
+          }
+        });
+        card.querySelector('.btn-del').addEventListener('click', async () => {
+          await mySongsDB.deleteSong(song.id);
+          store.deleteSongRecord(song.id);
+          await loadCustomSongsFromDB();
+          refreshHeaderStats();
+          renderSongList();
+          showToast('내 노래가 삭제되었습니다');
+        });
+      }
+
+      grid.appendChild(card);
+    });
+  }
+
+  /* ---------------- IndexedDB My Songs Upload & Persistence ---------------- */
+  async function loadCustomSongsFromDB() {
+    customSongs = await mySongsDB.getAll();
+    updateGenreCounts();
+  }
+
+  const mp3Input = document.getElementById('mp3FileInput');
+  document.getElementById('btnAddMySongs').addEventListener('click', () => {
+    audio.unlock();
+    mp3Input.click();
+  });
+
+  const btnCustomSfx = document.getElementById('btnToggleCustomSfx');
+  function syncCustomSfxButton() {
+    const on = store.state.settings.customHitSfx !== false;
+    btnCustomSfx.classList.toggle('on', on);
+    btnCustomSfx.textContent = on ? '🥁 원곡 위 타격음 ON' : '🥁 원곡 위 타격음 OFF';
+  }
+  btnCustomSfx.addEventListener('click', () => {
+    store.state.settings.customHitSfx = !store.state.settings.customHitSfx;
+    store.save();
+    syncCustomSfxButton();
+  });
+
+  mp3Input.addEventListener('change', async (e) => {
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+    const statusEl = document.getElementById('uploadStatus');
+    let added = 0;
+
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i];
+      statusEl.textContent = `분석 중 (${i + 1}/${files.length}): ${f.name}...`;
+      try {
+        const diff = store.state.settings.difficulty || 'normal';
+        const analyzed = await audio.analyzeAudioFile(f, diff);
+        await mySongsDB.saveSong(analyzed);
+        added++;
+      } catch (err) {
+        statusEl.textContent = `분석 실패 (${f.name}): 지원하지 않는 오디오 형식`;
+      }
+    }
+
+    mp3Input.value = '';
+    await loadCustomSongsFromDB();
+    setGenreFilter('my_mp3');
+    if (added > 0) {
+      statusEl.textContent = `✅ ${added}곡 자동 채보 및 영구 저장 완료! 바로 PLAY 해보세요.`;
+      showToast(`내 노래 ${added}곡 영구 저장 완료!`);
+    }
+  });
+
+  /* ---------------- Launch Rhythm Game ---------------- */
+  async function launchRhythmSong(song) {
+    audio.unlock();
+    audio.playUiClick();
+
+    // Decode persisted ArrayBuffer for custom songs right before play
+    let playableSong = song;
+    if (song.isCustom && !song.audioBuffer && song.rawBuffer) {
+      try {
+        showToast('내 노래 오디오 준비 중...');
+        const decoded = await audio.decodeRawBuffer(song.rawBuffer);
+        playableSong = { ...song, audioBuffer: decoded };
+      } catch (_) {
+        showToast('오디오 디코딩에 실패했습니다');
+        return;
+      }
+    }
+
+    if (currentTab === 'piano') pianoMode.close();
+    currentSong = playableSong;
+    lastResultSong = playableSong;
+
+    document.querySelectorAll('.screen').forEach((s) => s.classList.remove('active'));
+    document.getElementById('screen-game').classList.add('active');
+    document.getElementById('appHeader').style.display = 'none';
+    document.getElementById('bottomNav').style.display = 'none';
+    document.getElementById('pauseModal').classList.remove('show');
+
+    const diff = store.state.settings.difficulty || 'normal';
+    document.getElementById('hudSongTitle').textContent = playableSong.title;
+    document.getElementById('pauseSongName').textContent = playableSong.title;
+    document.getElementById('btnBankEncore').classList.remove('show');
+
+    gameEngine.resize();
+    gameEngine.startSong(playableSong, diff);
+  }
+
+  function updateGameHud(h) {
+    document.getElementById('hudScore').textContent = h.score.toLocaleString();
+    document.getElementById('hudProgress').style.width = `${Math.round(h.progress * 100)}%`;
+
+    const starStr = [1, 2, 3].map((k) => (k <= h.stars ? '★' : '☆')).join('');
+    const crownStr = h.crowns > 0 ? ` 👑${h.crowns}` : '';
+    document.getElementById('hudStars').textContent = starStr + crownStr;
+
+    const heartsStr = '❤️'.repeat(h.hearts) + '🖤'.repeat(Math.max(0, h.maxHearts - h.hearts));
+    document.getElementById('hudHearts').textContent = heartsStr;
+
+    const fevEl = document.getElementById('hudFever');
+    fevEl.textContent = h.feverLevel >= 2 ? `FEVER x${h.feverLevel}` : 'x1';
+    fevEl.classList.toggle('hot', h.feverLevel >= 2);
+
+    const diffNames = { easy: '쉬움', normal: '보통', hard: '어려움' };
+    const diffLabel = diffNames[store.state.settings.difficulty || 'normal'];
+    document.getElementById('hudSpeedTag').textContent = h.encoreLevel > 0
+      ? `👑 앙코르 ${h.encoreLevel} · ${h.speedMult.toFixed(2)}x`
+      : `${diffLabel} · ${h.speedMult.toFixed(2)}x`;
+
+    document.getElementById('btnBankEncore').classList.toggle('show', h.encoreLevel > 0);
+  }
+
+  /* ---------------- Pause & Result Controls ---------------- */
+  document.getElementById('btnGamePause').addEventListener('click', () => {
+    gameEngine.setPaused(true);
+    document.getElementById('pauseModal').classList.add('show');
+  });
+  document.getElementById('btnResume').addEventListener('click', () => {
+    document.getElementById('pauseModal').classList.remove('show');
+    gameEngine.setPaused(false);
+  });
+  document.getElementById('btnRestart').addEventListener('click', () => {
+    document.getElementById('pauseModal').classList.remove('show');
+    if (currentSong) launchRhythmSong(currentSong);
+  });
+  document.getElementById('btnFinishEarly').addEventListener('click', () => {
+    document.getElementById('pauseModal').classList.remove('show');
+    gameEngine.finishNow();
+  });
+  document.getElementById('btnBankEncore').addEventListener('click', () => {
+    gameEngine.finishNow();
+  });
+  document.getElementById('btnQuitHome').addEventListener('click', () => {
+    document.getElementById('pauseModal').classList.remove('show');
+    gameEngine.stop();
+    switchTab('home');
+  });
+
+  function showResultScreen(res) {
+    refreshHeaderStats();
+    document.querySelectorAll('.screen').forEach((s) => s.classList.remove('active'));
+    document.getElementById('screen-result').classList.add('active');
+    document.getElementById('appHeader').style.display = 'none';
+    document.getElementById('bottomNav').style.display = 'none';
+
+    document.getElementById('resStatus').textContent = res.crowns > 0
+      ? `👑 ENCORE ${res.crowns} CROWN CLEAR!`
+      : res.cleared ? 'STAGE CLEAR!' : 'KEEP PRACTICING!';
+    document.getElementById('resTitle').textContent = res.songTitle;
+    document.getElementById('resRank').textContent = res.rank;
+    document.getElementById('resStars').textContent = '★'.repeat(res.stars) + '☆'.repeat(3 - res.stars);
+    document.getElementById('resCrowns').textContent = res.crowns > 0
+      ? '👑'.repeat(res.crowns) + ` ${res.crowns} 크라운`
+      : '앙코르 크라운 도전!';
+    document.getElementById('resScore').textContent = res.score.toLocaleString();
+    document.getElementById('resCoins').textContent = `+${res.earnedCoins} 코인 획득`;
+    document.getElementById('resBestBadge').style.display = res.isNewBest ? 'inline-flex' : 'none';
+
+    document.getElementById('resAcc').textContent = `${res.accuracy}%`;
+    document.getElementById('resCombo').textContent = res.maxCombo;
+    document.getElementById('resPerfect').textContent = res.perfect;
+    document.getElementById('resGreat').textContent = res.great;
+    document.getElementById('resGood').textContent = res.good;
+    document.getElementById('resMiss').textContent = res.miss;
+
+    const btnPractice = document.getElementById('btnResultPiano');
+    btnPractice.style.display = lastResultSong && !lastResultSong.isCustom ? 'block' : 'none';
+  }
+
+  document.getElementById('btnResultRetry').addEventListener('click', () => {
+    if (lastResultSong) launchRhythmSong(lastResultSong);
+  });
+  document.getElementById('btnResultHome').addEventListener('click', () => switchTab('home'));
+  document.getElementById('btnResultPiano').addEventListener('click', () => {
+    switchTab('piano');
+    if (lastResultSong && !lastResultSong.isCustom) {
+      document.getElementById('pianoSongSelect').value = lastResultSong.id;
+      pianoMode.loadFollowSong(lastResultSong, true);
+    }
+  });
+
+  /* ---------------- Piano Mode Controls ---------------- */
+  function populatePianoSongSelect() {
+    const sel = document.getElementById('pianoSongSelect');
+    if (sel.options.length === builtInSongs.length) return;
+    sel.innerHTML = '';
+    builtInSongs.forEach((s, idx) => {
+      const opt = document.createElement('option');
+      opt.value = s.id;
+      opt.textContent = `${idx + 1}. ${s.title} (${s.difficultyLabel})`;
+      sel.appendChild(opt);
+    });
+  }
+
+  function syncPianoButtons() {
+    const isFollow = pianoMode.subMode === 'follow';
+    document.getElementById('btnPianoFollow').classList.toggle('active', isFollow);
+    document.getElementById('btnPianoFree').classList.toggle('active', !isFollow);
+    document.getElementById('pianoFollowControls').style.display = isFollow ? 'flex' : 'none';
+    document.getElementById('pianoFreeControls').style.display = isFollow ? 'none' : 'flex';
+
+    const solBtn = document.getElementById('btnToggleSolfege');
+    solBtn.classList.toggle('active', pianoMode.showSolfege);
+    solBtn.textContent = pianoMode.showSolfege ? '도레미 ON' : '도레미 OFF';
+
+    const waitBtn = document.getElementById('btnToggleWait');
+    waitBtn.classList.toggle('active', pianoMode.waitMode);
+    waitBtn.textContent = pianoMode.waitMode ? '기다림 연습 ON' : '기다림 연습 OFF';
+  }
+
+  function updatePianoToolbarStatus(st) {
+    document.getElementById('btnPianoPlayPause').textContent = st.followPlaying ? '⏸ 일시정지' : '▶ 시작';
+    document.getElementById('pianoHitStat').textContent = `${st.followHits} / ${st.followTotal}`;
+
+    const recBtn = document.getElementById('btnPianoRec');
+    recBtn.classList.toggle('rec', st.isRecording);
+    recBtn.textContent = st.isRecording ? '⏹ 녹음 정지' : '⏺ 녹음 시작';
+
+    const repBtn = document.getElementById('btnPianoReplay');
+    repBtn.classList.toggle('active', st.isReplaying);
+    repBtn.textContent = st.isReplaying ? '⏹ 재생 정지' : `▶ 다시듣기 (${st.recordedCount}음)`;
+  }
+
+  document.getElementById('btnPianoFollow').addEventListener('click', () => {
+    pianoMode.setSubMode('follow');
+    syncPianoButtons();
+  });
+  document.getElementById('btnPianoFree').addEventListener('click', () => {
+    pianoMode.setSubMode('free');
+    syncPianoButtons();
+  });
+  document.getElementById('btnToggleSolfege').addEventListener('click', () => {
+    pianoMode.setSolfege(!pianoMode.showSolfege);
+    syncPianoButtons();
+  });
+  document.getElementById('btnToggleWait').addEventListener('click', () => {
+    pianoMode.setWaitMode(!pianoMode.waitMode);
+    syncPianoButtons();
+  });
+  document.getElementById('pianoSpeedSelect').addEventListener('change', (e) => {
+    pianoMode.setSpeed(parseFloat(e.target.value) || 0.85);
+  });
+  document.getElementById('pianoSongSelect').addEventListener('change', (e) => {
+    const s = builtInSongs.find((x) => x.id === e.target.value);
+    if (s) pianoMode.loadFollowSong(s, true);
+  });
+  document.getElementById('btnPianoPlayPause').addEventListener('click', () => pianoMode.toggleFollowPlay());
+  document.getElementById('btnPianoRec').addEventListener('click', () => pianoMode.toggleRecord());
+  document.getElementById('btnPianoReplay').addEventListener('click', () => {
+    if (pianoMode.isReplaying) pianoMode.stopReplay();
+    else pianoMode.playRecording();
+  });
+
+  /* ---------------- Shop & Theme Switching ---------------- */
+  function renderShop() {
+    applyThemeToUi();
+    refreshHeaderStats();
+
+    // 1) Themes (5)
+    const tGrid = document.getElementById('shopThemesGrid');
+    tGrid.innerHTML = '';
+    Object.values(window.PIANO_THEMES).forEach((th) => {
+      const owned = store.state.ownedThemes.includes(th.id);
+      const equipped = store.state.equippedTheme === th.id;
+      const card = document.createElement('div');
+      card.className = `shop-card ${equipped ? 'equipped' : ''}`;
+      card.dataset.themeId = th.id;
+      card.innerHTML = `
+        <div class="theme-swatch" style="background:${th.preview};">
+          <span class="swatch-tag">${equipped ? '장착 중' : owned ? '보유 중' : `🪙 ${th.price}`}</span>
+        </div>
+        <div class="shop-card-body">
+          <div class="shop-card-head"><span class="shop-name">${th.name}</span></div>
+          <div class="shop-desc">${th.desc}</div>
+          <div class="shop-foot">
+            <span style="font-size:11px;color:#94a3b8;font-weight:700;">${th.price === 0 ? '기본 무료' : `${th.price} 코인`}</span>
+            <button class="shop-buy-btn ${equipped ? 'equipped' : owned ? 'owned' : ''}">
+              ${equipped ? '✓ 장착됨' : owned ? '적용하기' : `구매 (${th.price})`}
+            </button>
+          </div>
+        </div>
+      `;
+      card.querySelector('.shop-buy-btn').addEventListener('click', () => {
+        audio.unlock();
+        const r = store.buyOrEquip('theme', th.id);
+        if (!r.ok) {
+          showToast('코인이 부족합니다! 노래나 미션으로 모아보세요.');
+          return;
+        }
+        audio.playStarFanfare();
+        applyThemeToUi();
+        renderShop();
+        showToast(`테마 적용: ${th.name}`);
+      });
+      tGrid.appendChild(card);
+    });
+
+    // 2) Timbres (4)
+    const sGrid = document.getElementById('shopTimbresGrid');
+    sGrid.innerHTML = '';
+    Object.values(window.PIANO_TIMBRES).forEach((tb) => {
+      const owned = store.state.ownedTimbres.includes(tb.id);
+      const equipped = store.state.equippedTimbre === tb.id;
+      const card = document.createElement('div');
+      card.className = `shop-card ${equipped ? 'equipped' : ''}`;
+      card.dataset.timbreId = tb.id;
+      card.innerHTML = `
+        <div class="shop-card-body">
+          <div class="shop-card-head">
+            <span class="shop-name">${tb.icon} ${tb.name}</span>
+            <button class="mini-btn btn-preview">🔊 미리듣기</button>
+          </div>
+          <div class="shop-desc">${tb.desc}</div>
+          <div class="shop-foot">
+            <span style="font-size:11px;color:#94a3b8;font-weight:700;">${tb.price === 0 ? '기본 무료' : `${tb.price} 코인`}</span>
+            <button class="shop-buy-btn ${equipped ? 'equipped' : owned ? 'owned' : ''}">
+              ${equipped ? '✓ 장착됨' : owned ? '적용하기' : `구매 (${tb.price})`}
+            </button>
+          </div>
+        </div>
+      `;
+      card.querySelector('.btn-preview').addEventListener('click', () => {
+        audio.unlock();
+        [60, 64, 67, 72].forEach((m, i) => {
+          setTimeout(() => audio.playNote(m, 0.72, 0.55, false, tb.id), i * 85);
+        });
+      });
+      card.querySelector('.shop-buy-btn').addEventListener('click', () => {
+        audio.unlock();
+        const r = store.buyOrEquip('timbre', tb.id);
+        if (!r.ok) {
+          showToast('코인이 부족합니다!');
+          return;
+        }
+        audio.setTimbre(tb.id);
+        [60, 64, 67, 72].forEach((m, i) => {
+          setTimeout(() => audio.playNote(m, 0.7, 0.45, false, tb.id), i * 65);
+        });
+        renderShop();
+        showToast(`음색 적용: ${tb.name}`);
+      });
+      sGrid.appendChild(card);
+    });
+
+    // 3) Tile Effects (3)
+    const eGrid = document.getElementById('shopEffectsGrid');
+    eGrid.innerHTML = '';
+    Object.values(window.PIANO_EFFECTS).forEach((ef) => {
+      const owned = store.state.ownedEffects.includes(ef.id);
+      const equipped = store.state.equippedEffect === ef.id;
+      const card = document.createElement('div');
+      card.className = `shop-card ${equipped ? 'equipped' : ''}`;
+      card.innerHTML = `
+        <div class="shop-card-body">
+          <div class="shop-card-head"><span class="shop-name">${ef.icon} ${ef.name}</span></div>
+          <div class="shop-desc">${ef.desc}</div>
+          <div class="shop-foot">
+            <span style="font-size:11px;color:#94a3b8;font-weight:700;">${ef.price === 0 ? '기본 무료' : `${ef.price} 코인`}</span>
+            <button class="shop-buy-btn ${equipped ? 'equipped' : owned ? 'owned' : ''}">
+              ${equipped ? '✓ 장착됨' : owned ? '적용하기' : `구매 (${ef.price})`}
+            </button>
+          </div>
+        </div>
+      `;
+      card.querySelector('.shop-buy-btn').addEventListener('click', () => {
+        audio.unlock();
+        const r = store.buyOrEquip('effect', ef.id);
+        if (!r.ok) {
+          showToast('코인이 부족합니다!');
+          return;
+        }
+        audio.playStarFanfare();
+        renderShop();
+        showToast(`타일 이펙트 적용: ${ef.name}`);
+      });
+      eGrid.appendChild(card);
+    });
+  }
+
+  /* ---------------- Missions Screen ---------------- */
+  function renderMissions() {
+    refreshHeaderStats();
+    const cleared = builtInSongs.filter((s) => (store.state.records[s.id]?.stars || 0) >= 1).length;
+    document.getElementById('profStars').textContent = store.state.totalStars;
+    document.getElementById('profCrowns').textContent = store.state.totalCrowns;
+    document.getElementById('profCleared').textContent = `${cleared} / ${builtInSongs.length}`;
+
+    const list = document.getElementById('missionsList');
+    list.innerHTML = '';
+    store.getMissions().forEach((m) => {
+      const pct = Math.min(100, Math.round((m.current / m.target) * 100));
+      const row = document.createElement('div');
+      row.className = 'mission-card';
+      row.innerHTML = `
+        <div style="flex:1 1 auto;">
+          <div style="font-size:13.5px;font-weight:800;">${m.title}</div>
+          <div style="font-size:11.5px;color:#94a3b8;margin-top:2px;">진행도: ${m.current} / ${m.target} · 보상 🪙 ${m.reward}</div>
+          <div class="mission-bar-bg"><div class="mission-bar-fill" style="width:${pct}%;"></div></div>
+        </div>
+        <button class="shop-buy-btn ${m.claimed ? 'equipped' : ''}" ${!m.done || m.claimed ? 'disabled style="opacity:0.55;cursor:default;"' : ''}>
+          ${m.claimed ? '완료됨' : m.done ? `+${m.reward} 받기` : `${pct}%`}
+        </button>
+      `;
+      if (m.done && !m.claimed) {
+        row.querySelector('button').addEventListener('click', () => {
+          const r = store.claimMission(m.id);
+          if (r.ok) {
+            audio.playCrownFanfare();
+            renderMissions();
+            showToast(`미션 보상 +${r.reward} 코인 획득!`);
+          }
+        });
+      }
+      list.appendChild(row);
+    });
+  }
+
+  /* ---------------- Mute Toggle & PWA SW Registration ---------------- */
+  document.getElementById('btnMute').addEventListener('click', () => {
+    audio.unlock();
+    store.state.settings.muted = !store.state.settings.muted;
+    audio.setMuted(store.state.settings.muted);
+    store.save();
+    refreshHeaderStats();
+  });
+
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+
+  /* ---------------- Initial Boot ---------------- */
+  async function boot() {
+    applyThemeToUi();
+    syncDifficultyButtons();
+    syncCustomSfxButton();
+    refreshHeaderStats();
+    await loadCustomSongsFromDB();
+    renderSongList();
+  }
+
+  boot();
+})();
+</script>
+</body>
+</html>

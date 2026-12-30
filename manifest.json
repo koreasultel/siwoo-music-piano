@@ -1,0 +1,33 @@
+{
+  "name": "SIWOO MUSIC PIANO — 시우 뮤직 피아노",
+  "short_name": "시우피아노",
+  "description": "4레인 피아노 타일 리듬 게임 + 진짜 피아노 건반 따라 치기 · 자유 연주 · 내 노래(MP3) 자동 채보",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#070914",
+  "theme_color": "#0b1024",
+  "lang": "ko",
+  "categories": ["games", "music", "entertainment"],
+  "icons": [
+    {
+      "src": "icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
