@@ -92,11 +92,11 @@
   }
   #breathVignette.active { opacity: 1; }
 
-  /* Bullet Cam Cinema Letterbox */
+  /* Bullet Cam Cinema Letterbox (fades ALL HUD cleanly so zero overlap!) */
   #bulletCamBars {
     position: fixed;
     inset: 0;
-    z-index: 11;
+    z-index: 15;
     pointer-events: none;
     display: flex;
     flex-direction: column;
@@ -105,22 +105,27 @@
     transition: opacity 0.16s ease;
   }
   #bulletCamBars.active { opacity: 1; }
-  #hudLayer.bullet-cam-active .hud-score-card,
-  #hudLayer.bullet-cam-active .hud-controls-hint {
-    opacity: 0;
+  #hudLayer {
+    transition: opacity 0.16s ease;
+  }
+  #hudLayer.bullet-cam-active {
+    opacity: 0 !important;
+    pointer-events: none !important;
   }
   #bulletCamBars .bar {
-    height: 11%;
-    background: rgba(3, 6, 12, 0.92);
+    height: 10.5%;
+    background: rgba(3, 6, 12, 0.96);
     display: flex;
     align-items: center;
     justify-content: center;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
   }
   #bulletCamBars .bc-tag {
     color: var(--gold);
     font-weight: 900;
     letter-spacing: 0.24em;
-    font-size: 14px;
+    font-size: 13px;
     text-shadow: 0 0 14px rgba(245, 200, 76, 0.7);
   }
 
@@ -198,6 +203,11 @@
     width: 100%;
     height: 100%;
     display: block;
+    transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), filter 0.18s ease;
+  }
+  #opticalScope.zoom-snap svg {
+    transform: scale(1.032);
+    filter: blur(1.4px);
   }
 
   /* Crisp Hit Marker X */
@@ -1224,10 +1234,13 @@
 
         <!-- Semi-opaque peripheral scope body frame (lets blurred real world bleed around eyecup!) -->
         <rect width="1280" height="720" fill="rgba(3, 6, 11, 0.62)" mask="url(#scopeMask)" />
-        <!-- Inner optical lens glass depth + diagonal anti-reflective coating reflection -->
+        <!-- Inner optical lens glass depth + diagonal anti-reflective coating + subtle chromatic dispersion rim -->
         <circle cx="640" cy="360" r="285" fill="url(#lensTint)" />
         <g clip-path="url(#lensClip)">
           <circle cx="640" cy="360" r="284" fill="url(#lensCoatGleam)" />
+          <!-- Optical glass edge chromatic aberration dispersion rings (cyan inner / warm amber outer) -->
+          <circle cx="640" cy="360" r="279" fill="none" stroke="rgba(56, 210, 255, 0.20)" stroke-width="4.5" />
+          <circle cx="640" cy="360" r="282.5" fill="none" stroke="rgba(255, 168, 76, 0.16)" stroke-width="3.2" />
           <!-- Subtle curved glass edge highlight arc -->
           <path d="M 412 200 A 268 268 0 0 1 605 98" fill="none" stroke="rgba(186, 245, 255, 0.22)" stroke-width="5" stroke-linecap="round" />
           <path d="M 852 532 A 268 268 0 0 1 710 618" fill="none" stroke="rgba(74, 222, 128, 0.14)" stroke-width="3.5" stroke-linecap="round" />
@@ -1274,9 +1287,11 @@
           <circle cx="668" cy="465" r="1.8" fill="#0a0f18" />
         </g>
 
-        <!-- Dynamic Windage Holdoff Compensation Marker -->
-        <g id="scopeWindLead" opacity="0.88">
-          <circle id="scopeWindDot" cx="640" cy="360" r="4.2" fill="none" stroke="#f59e0b" stroke-width="2" />
+        <!-- Dynamic Ballistic Windage + Gravity Drop Holdoff Compensation Marker -->
+        <g id="scopeWindLead" opacity="0.9">
+          <line id="scopeDropLine" x1="640" y1="360" x2="640" y2="366" stroke="rgba(245, 158, 11, 0.55)" stroke-width="1.2" stroke-dasharray="3,2" />
+          <circle id="scopeWindDot" cx="640" cy="366" r="4.5" fill="none" stroke="#f59e0b" stroke-width="1.8" />
+          <circle id="scopeWindDotCore" cx="640" cy="366" r="1.4" fill="#fde047" />
         </g>
 
         <!-- Illuminated Center Target Dot & Lock Diamond -->
@@ -1621,11 +1636,19 @@ function bootMainGame() {
         elBreathVig.classList.remove('active');
         elBulletBars.classList.remove('active');
       }
+      elHitBanner.classList.remove('show');
+      elHitMarker.classList.remove('show');
       if (mode === 'home') {
         elResultModal.classList.add('hidden');
         refreshHomeUI();
       }
       broadcastHudToPhone(true);
+    },
+    onZoomChange: (z) => {
+      if (z > 1) {
+        elOpticalScope.classList.add('zoom-snap');
+        setTimeout(() => elOpticalScope.classList.remove('zoom-snap'), 160);
+      }
     },
     onHudUpdate: (snap) => {
       renderHud(snap);
@@ -1774,6 +1797,9 @@ function bootMainGame() {
     elBreathVig.classList.toggle('active', s.breathActive);
     elBulletBars.classList.toggle('active', s.bulletCam);
     elHud.classList.toggle('bullet-cam-active', s.bulletCam);
+    if (s.bulletCam && game.lastHitPopup && world.bulletCam && !world.bulletCam.impactSpawned) {
+      elBulletSub.textContent = `.338 LAPUA · PARABOLIC TRACKING · ${game.lastHitPopup.distance}m`;
+    }
 
     // Night Vision Gen-3 / FLIR Thermal lens overlay & HUD toggle
     const isFlir = s.visionMode === 'flir';
@@ -1798,10 +1824,20 @@ function bootMainGame() {
       document.getElementById('scopeLockDiamond').setAttribute('opacity', s.onTarget ? '0.95' : '0');
       document.getElementById('scopeCenterDot').setAttribute('fill', s.onCrit ? '#facc15' : s.onTarget ? '#4ade80' : '#ef4444');
 
-      // Windage holdoff lead dot along horizontal crosshair
-      const leadPx = Math.max(-72, Math.min(72, -s.windX * (s.distance / 75) * 11));
-      document.getElementById('scopeWindDot').setAttribute('cx', (640 + leadPx).toFixed(1));
-      document.getElementById('scopeWindLead').setAttribute('opacity', Math.abs(s.windX) > 0.25 ? '0.9' : '0');
+      // Dynamic Ballistic Windage + Gravity Bullet-Drop Holdoff Compensation Indicator!
+      const wObj = game.getWeapon();
+      const leadPx = Math.max(-78, Math.min(78, -s.windX * (s.distance / 72) * 11.5));
+      const dropPx = Math.max(0, Math.min(54, ((s.distance * s.distance) / 14500) * (1.0 / Math.max(0.75, wObj.bulletSpeed)) * 18));
+      const bx = 640 + leadPx;
+      const by = 360 + dropPx;
+      document.getElementById('scopeWindDot').setAttribute('cx', bx.toFixed(1));
+      document.getElementById('scopeWindDot').setAttribute('cy', by.toFixed(1));
+      document.getElementById('scopeWindDotCore').setAttribute('cx', bx.toFixed(1));
+      document.getElementById('scopeWindDotCore').setAttribute('cy', by.toFixed(1));
+      const dropLine = document.getElementById('scopeDropLine');
+      dropLine.setAttribute('x2', bx.toFixed(1));
+      dropLine.setAttribute('y2', by.toFixed(1));
+      document.getElementById('scopeWindLead').setAttribute('opacity', Math.abs(s.windX) > 0.2 || dropPx > 3 ? '0.92' : '0');
 
       // Electronic spirit level bubble tracks subtle sway
       const bubbleX = 640 + Math.max(-28, Math.min(28, world.swayOffset.x * 2600));

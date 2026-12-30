@@ -385,7 +385,7 @@ export class SniperGameCore {
     return true;
   }
 
-  fire() {
+  fire(options = {}) {
     if (this.mode !== 'playing') return { fired: false, reason: 'not_playing' };
     if (this.reloading || this.fireCooldown > 0) return { fired: false, reason: 'busy' };
     if (this.ammo <= 0) {
@@ -400,7 +400,28 @@ export class SniperGameCore {
     this.fireCooldown = Math.max(0.24, w.fireRate * (1 - (reloadLv - 1) * 0.08));
 
     this.audio.playShot(w.suppressed, w.boltAction);
-    const res = this.world.fireShot(this.windX, w.bulletSpeed, w.suppressed, w.boltAction, this.breathActive || this.getCurrentZoom() >= 4);
+
+    let pendingPopup = null;
+    let res = null;
+    res = this.world.fireShot(
+      this.windX,
+      w.bulletSpeed,
+      w.suppressed,
+      w.boltAction,
+      this.breathActive || this.getCurrentZoom() >= 4,
+      {
+        forceNoBulletCam: !!options.forceNoBulletCam,
+        onImpact: () => {
+          if (res && res.hit) {
+            this.audio.playHitMarker(res.isCrit, res.speciesId === 'golden_deer');
+            if (pendingPopup && this.cb.onHit) this.cb.onHit(pendingPopup);
+          }
+        },
+        onWaterSplash: () => {
+          if (this.audio.playWaterSplash) this.audio.playWaterSplash();
+        }
+      }
+    );
 
     if (res.hit) {
       this.shotsHit += 1;
@@ -434,9 +455,7 @@ export class SniperGameCore {
       this.save.bestScore = Math.max(this.save.bestScore, this.score);
       this._persistSave();
 
-      this.audio.playHitMarker(res.isCrit, res.speciesId === 'golden_deer');
-
-      this.lastHitPopup = {
+      pendingPopup = {
         speciesName: sp.name,
         emoji: sp.emoji,
         points: finalPts,
@@ -447,20 +466,19 @@ export class SniperGameCore {
         combo: this.combo,
         ts: performance.now()
       };
-
-      if (this.cb.onHit) this.cb.onHit(this.lastHitPopup);
+      this.lastHitPopup = pendingPopup;
 
       // Keep valley populated or finish stage when targetCount reached
       if (this.huntedCount >= this.stage.targetCount) {
         setTimeout(() => {
           if (this.mode === 'playing') this._finishStage(true);
-        }, res.bulletCam ? 820 : 420);
+        }, res.bulletCam ? 1680 : 620);
       } else {
         setTimeout(() => {
           if (this.mode === 'playing') {
             this.world.spawnWave(this.stage.animals, 5);
           }
-        }, 700);
+        }, res.bulletCam ? 1600 : 760);
       }
     } else {
       this.combo = 0;

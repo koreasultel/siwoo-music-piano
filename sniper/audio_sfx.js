@@ -178,7 +178,49 @@ export class SniperAudio {
   playZoom(level) {
     if (this.muted) return;
     this.unlock();
-    this.playClick(level > 1 ? 1150 : 720, 0.09);
+    if (!this.ctx || !this.noiseBuffer) {
+      this.playClick(level > 1 ? 1150 : 720, 0.09);
+      return;
+    }
+    // Mechanical tactile scope-ring detent click + subtle glass focus slide
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = level > 1 ? 2650 : 1750;
+    bp.Q.value = 5.5;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.18, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(this.ctx.destination);
+    src.start(now);
+    src.stop(now + 0.055);
+    this.playClick(level > 1 ? 1240 : 740, 0.075);
+  }
+
+  playWaterSplash() {
+    if (this.muted) return;
+    this.unlock();
+    if (!this.ctx || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'bandpass';
+    lp.frequency.setValueAtTime(1400, now);
+    lp.frequency.exponentialRampToValueAtTime(360, now + 0.42);
+    lp.Q.value = 1.4;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.32, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.46);
+    src.connect(lp);
+    lp.connect(g);
+    g.connect(this.ctx.destination);
+    src.start(now);
+    src.stop(now + 0.5);
   }
 
   playClick(freq = 860, vol = 0.08) {
